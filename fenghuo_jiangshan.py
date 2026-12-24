@@ -31,7 +31,7 @@ RIVER_Y0, RIVER_Y1 = 292, 388
 RIVER_BX0, RIVER_BX1 = 560, 730
 
 LEGION_CAP = 200
-VER = '3.83'
+VER = '3.84'
 UPDATE_TOPIC = 'fhjs-update-k9m2x7'
 UPDATE_MANIFEST_URL = 'https://ntfy.sh/' + UPDATE_TOPIC + '/json?poll=1&since=all'
 UPDATE_SOURCES = [
@@ -1322,6 +1322,8 @@ def init_game():
     G['td_world_rewards'] = [0] * TD_WORLDS
     G['td_world_prog_hard'] = [0] * TD_WORLDS
     G['td_world_rewards_hard'] = [0] * TD_WORLDS
+    G['td_world_prog_expert'] = [0] * TD_WORLDS
+    G['td_world_rewards_expert'] = [0] * TD_WORLDS
     G['td_diff'] = 0
     G['td_dung_prog'] = [0] * len(TD_DUNGEONS)
     G['td_sfx'] = 1
@@ -2021,6 +2023,8 @@ def snapshot_state():
         'td_world_rewards': list(G.get('td_world_rewards') or [0] * TD_WORLDS),
         'td_world_prog_hard': list(G.get('td_world_prog_hard') or [0] * TD_WORLDS),
         'td_world_rewards_hard': list(G.get('td_world_rewards_hard') or [0] * TD_WORLDS),
+        'td_world_prog_expert': list(G.get('td_world_prog_expert') or [0] * TD_WORLDS),
+        'td_world_rewards_expert': list(G.get('td_world_rewards_expert') or [0] * TD_WORLDS),
         'td_diff': int(G.get('td_diff', 0) or 0),
         'td_dung_prog': list(G.get('td_dung_prog') or [0] * len(TD_DUNGEONS)),
         'td_shards_by': {k: int(G.get('td_shards_by', {}).get(k, 0)) for k in TD_CARDS},
@@ -2139,7 +2143,18 @@ def apply_state(st):
         G['td_world_rewards_hard'] = list(st['td_world_rewards_hard'])
     else:
         G['td_world_rewards_hard'] = [0] * TD_WORLDS
-    G['td_diff'] = 1 if int(st.get('td_diff', 0) or 0) else 0
+    if isinstance(st.get('td_world_prog_expert'), list):
+        G['td_world_prog_expert'] = list(st['td_world_prog_expert'])
+    else:
+        G['td_world_prog_expert'] = [0] * TD_WORLDS
+    if isinstance(st.get('td_world_rewards_expert'), list):
+        G['td_world_rewards_expert'] = list(st['td_world_rewards_expert'])
+    else:
+        G['td_world_rewards_expert'] = [0] * TD_WORLDS
+    try:
+        G['td_diff'] = max(0, min(2, int(st.get('td_diff', 0) or 0)))
+    except Exception:
+        G['td_diff'] = 0
     if isinstance(st.get('td_dung_prog'), list):
         G['td_dung_prog'] = list(st['td_dung_prog'])
     else:
@@ -7734,6 +7749,7 @@ TD_WORLD_RULES = [
 TD_DIFFS = [
     {'key': 'easy', 'name': '简单', 'short': '简单', 'tier_text': '1阶', 'desc': '敌军仅 1 阶'},
     {'key': 'hard', 'name': '困难', 'short': '困难', 'tier_text': '2-4阶', 'desc': '敌军 2-4 阶大幅加强'},
+    {'key': 'expert', 'name': '专家', 'short': '专家', 'tier_text': '6-8阶', 'levels': 12, 'desc': '仅 12 关 · 敌军 6-8 阶 · 数量大幅提升'},
 ]
 TD_DUNGEONS = [
     {'id': 'toxin', 'name': '毒雾试验场', 'short': '毒雾', 'sub': '生化废区', 'desc': '毒雾中敌军轻装疾进，考验减速与范围火力。',
@@ -7811,9 +7827,191 @@ TD_ENEMIES = {
     'bomber': {'name': '掷弹兵', 'hp': 88.0, 'spd': 15.0, 'dps': 14.0, 'rwd': 42, 'col': '#e0a040', 'lob': {'cd': 3.0, 'dmg': 34.0, 'range': 360.0, 'r': 54.0, 'spd': 240.0}},
     'boss': {'name': '重装BOSS', 'hp': 1650.0, 'spd': 11.0, 'dps': 42.0, 'rwd': 160, 'col': '#ff3b3b'},
 }
-TD_ENEMY_ORDER = ['grunt', 'runner', 'shield', 'art', 'gunner', 'medic', 'sapper', 'bomber', 'boss']
+TD_ENEMIES.update({
+    'scout': {'name': '侦察兵', 'hp': 34.0, 'spd': 40.0, 'dps': 11.0, 'rwd': 14, 'col': '#d98a4a', 'et': 'smg', 'desc': '轻装侦察兵，移动迅速，适合步兵与机枪清理。'},
+    'sandman': {'name': '风沙兵', 'hp': 72.0, 'spd': 21.0, 'dps': 15.0, 'rwd': 20, 'col': '#c9a24a', 'et': 'dao', 'slow_res': 0.30, 'desc': '风沙中行进的盾兵，对减速效果有较高抗性。'},
+    'volley': {'name': '步枪连', 'hp': 60.0, 'spd': 19.0, 'dps': 8.0, 'rwd': 22, 'col': '#b86a4e', 'et': 'rifle', 'shoot': {'cd': 1.0, 'dmg': 10.0, 'range': 300.0, 'spd': 560.0}, 'desc': '步枪连：停下向同排设施齐射步枪子弹。'},
+    'banner': {'name': '战旗手', 'hp': 78.0, 'spd': 22.0, 'dps': 8.0, 'rwd': 30, 'col': '#f0b24a', 'et': 'rifle', 'aura': {'r': 130.0, 'spd': 0.12, 'dps': 0.08}, 'desc': '战旗手：附近敌军移速与攻击提高，优先击杀。'},
+    'w0s': {'name': '沙暴督军', 'hp': 380.0, 'spd': 17.0, 'dps': 24.0, 'rwd': 90, 'col': '#ffd27a', 'et': 'mg', 'special': 0, 'scale': 2.8, 'breach': 26.0,
+            'aura': {'r': 170.0, 'spd': 0.18, 'dps': 0.15}, 'shoot': {'cd': 1.4, 'dmg': 18.0, 'range': 340.0, 'spd': 480.0},
+            'desc': '黎明时空特殊敌军：沙暴督军鼓舞周围敌军，并开枪压制防线。'},
+    'snowfoot': {'name': '雪地步兵', 'hp': 56.0, 'spd': 22.0, 'dps': 13.0, 'rwd': 16, 'col': '#a8d8f0', 'et': 'rifle', 'slow_res': 0.50, 'desc': '适应严寒的雪地步兵，减速与冰冻效果减半。'},
+    'icerider': {'name': '冰原游骑', 'hp': 40.0, 'spd': 50.0, 'dps': 12.0, 'rwd': 17, 'col': '#7fe0ff', 'et': 'smg', 'slow_res': 0.40, 'desc': '冰原游骑：高速突进，对减速有较强抗性。'},
+    'frostshot': {'name': '寒霜射手', 'hp': 64.0, 'spd': 18.0, 'dps': 6.0, 'rwd': 30, 'col': '#9ad0ff', 'et': 'sniper', 'shoot': {'cd': 1.5, 'dmg': 16.0, 'range': 360.0, 'spd': 500.0}, 'desc': '寒霜射手：远程精确射击同排设施，注意掩体。'},
+    'icecorps': {'name': '寒地军医', 'hp': 86.0, 'spd': 19.0, 'dps': 5.0, 'rwd': 34, 'col': '#c8f4ff', 'et': 'rifle', 'heal': {'r': 130.0, 'hps': 9.0}, 'desc': '寒地军医：持续为周围敌军恢复生命，优先击杀。'},
+    'w1s': {'name': '冰原巨熊', 'hp': 560.0, 'spd': 15.0, 'dps': 30.0, 'rwd': 115, 'col': '#dff8ff', 'et': 'dao', 'special': 1, 'scale': 2.9, 'breach': 30.0,
+            'regen': 0.025, 'slow_res': 0.80, 'rage': {'hp': 0.45, 'spd': 1.25, 'dps': 1.30},
+            'desc': '寒霜时空特殊敌军：冰原巨熊会回血、抗击减速，残血后暴怒。'},
+    'ember': {'name': '余烬兵', 'hp': 48.0, 'spd': 30.0, 'dps': 16.0, 'rwd': 18, 'col': '#ff8a4c', 'et': 'smg', 'rage': {'hp': 0.50, 'spd': 1.30, 'dps': 1.20},
+              'split': {'tp': 'grunt', 'n': 2, 'hp': 0.35}, 'desc': '余烬兵：残血暴怒，击倒后分裂出两名步兵。'},
+    'magma': {'name': '熔火盾卫', 'hp': 128.0, 'spd': 16.0, 'dps': 21.0, 'rwd': 30, 'col': '#e0683c', 'et': 'dao', 'regen': 0.015, 'desc': '熔火盾卫：厚重护甲并能缓慢自愈，适合范围火力。'},
+    'firelob': {'name': '烈焰掷弹', 'hp': 88.0, 'spd': 16.0, 'dps': 10.0, 'rwd': 38, 'col': '#ff9a3c', 'et': 'mortar', 'lob': {'cd': 2.6, 'dmg': 38.0, 'range': 340.0, 'r': 64.0, 'spd': 220.0}, 'desc': '烈焰掷弹：抛射燃烧榴弹，落点范围伤害设施与步兵。'},
+    'burner': {'name': '喷火兵', 'hp': 54.0, 'spd': 24.0, 'dps': 24.0, 'rwd': 28, 'col': '#ffb24c', 'et': 'mg', 'desc': '喷火兵：贴身后持续高伤害灼烧设施，需尽快击杀。'},
+    'w2s': {'name': '熔岩巨兵', 'hp': 720.0, 'spd': 12.0, 'dps': 38.0, 'rwd': 135, 'col': '#ff7a3c', 'et': 'dao', 'special': 2, 'scale': 3.0, 'breach': 38.0,
+            'regen': 0.03, 'rage': {'hp': 0.50, 'spd': 1.35, 'dps': 1.40},
+            'desc': '赤焰时空特殊敌军：熔岩巨兵持续回血，半血后进入狂暴。'},
+    'sparker': {'name': '电光兵', 'hp': 44.0, 'spd': 44.0, 'dps': 15.0, 'rwd': 19, 'col': '#b9a8ff', 'et': 'smg', 'slow_res': 0.60, 'desc': '电光兵：高速突进且几乎不受减速影响。'},
+    'arcgun': {'name': '电弧射手', 'hp': 62.0, 'spd': 18.0, 'dps': 6.0, 'rwd': 32, 'col': '#9fb8ff', 'et': 'mg', 'shoot': {'cd': 0.9, 'dmg': 12.0, 'range': 330.0, 'spd': 600.0}, 'desc': '电弧射手：高速连发子弹压制同排设施。'},
+    'shockdoc': {'name': '电磁医护', 'hp': 84.0, 'spd': 21.0, 'dps': 5.0, 'rwd': 34, 'col': '#c9b0ff', 'et': 'rifle', 'heal': {'r': 125.0, 'hps': 8.0}, 'desc': '电磁医护：为周围敌军持续修复，优先点杀。'},
+    'capacitor': {'name': '蓄能重兵', 'hp': 150.0, 'spd': 14.0, 'dps': 20.0, 'rwd': 36, 'col': '#8f9cff', 'et': 'dao', 'regen': 0.02, 'slow_res': 0.50, 'desc': '蓄能重兵：血厚自愈，并抵抗减速与冰冻。'},
+    'w3s': {'name': '雷霆磁暴兵', 'hp': 600.0, 'spd': 18.0, 'dps': 30.0, 'rwd': 122, 'col': '#ffe27a', 'et': 'mg', 'special': 3, 'scale': 2.9, 'breach': 34.0,
+            'shoot': {'cd': 0.75, 'dmg': 19.0, 'range': 360.0, 'spd': 640.0}, 'slow_res': 0.80, 'aura': {'r': 150.0, 'dps': 0.12},
+            'desc': '雷霆时空特殊敌军：磁暴兵高速射击，并为周围敌军提升火力。'},
+    'sapper2': {'name': '爆破工兵', 'hp': 58.0, 'spd': 31.0, 'dps': 0.0, 'rwd': 24, 'col': '#ff9a5a', 'et': 'smg', 'boom': {'dmg': 95.0, 'r': 84.0}, 'desc': '爆破工兵：贴近设施后自爆，范围伤害更高。'},
+    'plater': {'name': '装甲步兵', 'hp': 132.0, 'spd': 17.0, 'dps': 18.0, 'rwd': 34, 'col': '#8fa6ba', 'et': 'dao', 'slow_res': 0.30, 'desc': '装甲步兵：披挂钢板稳步推进，对减速有抗性。'},
+    'autogun': {'name': '自动炮台', 'hp': 78.0, 'spd': 14.0, 'dps': 8.0, 'rwd': 40, 'col': '#a8b8c8', 'et': 'mg', 'shoot': {'cd': 0.65, 'dmg': 11.0, 'range': 350.0, 'spd': 560.0}, 'desc': '自动炮台：慢速推进，停下后高频扫射同排设施。'},
+    'repairman': {'name': '维修兵', 'hp': 92.0, 'spd': 22.0, 'dps': 5.0, 'rwd': 36, 'col': '#9be37a', 'et': 'rifle', 'heal': {'r': 120.0, 'hps': 10.0}, 'desc': '维修兵：快速修复附近受损敌军，优先击毙。'},
+    'w4s': {'name': '钢铁泰坦', 'hp': 980.0, 'spd': 10.0, 'dps': 42.0, 'rwd': 170, 'col': '#cfe2f2', 'et': 'mg', 'special': 4, 'scale': 3.3, 'breach': 44.0,
+            'aura': {'r': 170.0, 'spd': 0.10, 'dps': 0.12}, 'regen': 0.02, 'slow_res': 0.60,
+            'desc': '钢铁时空特殊敌军：钢铁泰坦装甲厚重，回血并强化周围敌军。'},
+    'para': {'name': '伞兵', 'hp': 54.0, 'spd': 36.0, 'dps': 15.0, 'rwd': 20, 'col': '#8fd0ff', 'et': 'smg', 'desc': '伞兵：机降后快速穿插，血量不高但速度很快。'},
+    'jetgun': {'name': '机炮手', 'hp': 66.0, 'spd': 20.0, 'dps': 6.0, 'rwd': 38, 'col': '#6fc8f0', 'et': 'mg', 'shoot': {'cd': 0.55, 'dmg': 8.0, 'range': 360.0, 'spd': 680.0}, 'desc': '机炮手：极快射速远程扫射，子弹飞行速度很高。'},
+    'skyboat': {'name': '空投炮艇', 'hp': 96.0, 'spd': 15.0, 'dps': 8.0, 'rwd': 42, 'col': '#7fd0ff', 'et': 'mortar', 'lob': {'cd': 2.4, 'dmg': 36.0, 'range': 390.0, 'r': 60.0, 'spd': 240.0}, 'desc': '空投炮艇：远距离抛射炮弹，覆盖设施与驻守步兵。'},
+    'airdoc': {'name': '空降医护', 'hp': 86.0, 'spd': 24.0, 'dps': 5.0, 'rwd': 36, 'col': '#a0e8ff', 'et': 'rifle', 'heal': {'r': 130.0, 'hps': 9.0}, 'desc': '空降医护：跟随突击部队治疗周围敌军。'},
+    'w5s': {'name': '空降指挥官', 'hp': 540.0, 'spd': 22.0, 'dps': 22.0, 'rwd': 128, 'col': '#c8f0ff', 'et': 'mg', 'special': 5, 'scale': 2.8, 'breach': 32.0,
+            'aura': {'r': 180.0, 'spd': 0.20, 'dps': 0.15}, 'shoot': {'cd': 0.8, 'dmg': 16.0, 'range': 370.0, 'spd': 640.0}, 'slow_res': 0.50,
+            'summon': {'tp': 'para', 'n': 1, 'cd': 6.0, 'max': 4},
+            'desc': '长空时空特殊敌军：空降指挥官大幅加速周围敌军，并呼叫伞兵增援。'},
+    'raider': {'name': '废土掠兵', 'hp': 52.0, 'spd': 34.0, 'dps': 16.0, 'rwd': 20, 'col': '#c9a06a', 'et': 'smg', 'desc': '废土掠兵：成群高速掠夺，单兵血量较低。'},
+    'scrap': {'name': '铁皮盾兵', 'hp': 124.0, 'spd': 18.0, 'dps': 18.0, 'rwd': 32, 'col': '#a8946a', 'et': 'dao', 'desc': '铁皮盾兵：废铁拼装的重甲肉盾，适合爆破处理。'},
+    'junkshot': {'name': '废铁射手', 'hp': 60.0, 'spd': 19.0, 'dps': 7.0, 'rwd': 34, 'col': '#b0a070', 'et': 'rifle', 'shoot': {'cd': 1.05, 'dmg': 14.0, 'range': 320.0, 'spd': 520.0}, 'desc': '废铁射手：改装步枪远程攻击同排设施。'},
+    'roaddoc': {'name': '流浪医师', 'hp': 80.0, 'spd': 23.0, 'dps': 5.0, 'rwd': 35, 'col': '#9be37a', 'et': 'rifle', 'heal': {'r': 120.0, 'hps': 8.0}, 'desc': '流浪医师：为附近敌军疗伤，队伍续航核心。'},
+    'w6s': {'name': '废土掠夺王', 'hp': 540.0, 'spd': 20.0, 'dps': 28.0, 'rwd': 128, 'col': '#ff9a5a', 'et': 'dao', 'special': 6, 'scale': 2.9, 'breach': 34.0,
+            'aura': {'r': 160.0, 'spd': 0.16, 'dps': 0.12}, 'rage': {'hp': 0.50, 'spd': 1.30, 'dps': 1.30}, 'summon': {'tp': 'raider', 'n': 2, 'cd': 7.0, 'max': 6},
+            'desc': '荒原时空特殊敌军：掠夺王鼓舞并暴怒，还会不断召集掠兵。'},
+    'worker': {'name': '兵工工人', 'hp': 62.0, 'spd': 24.0, 'dps': 13.0, 'rwd': 20, 'col': '#c9a07a', 'et': 'rifle', 'desc': '兵工工人：被武装起来的厂区劳工，数量众多。'},
+    'steam': {'name': '蒸汽重兵', 'hp': 150.0, 'spd': 15.0, 'dps': 22.0, 'rwd': 36, 'col': '#a88a6a', 'et': 'dao', 'regen': 0.015, 'desc': '蒸汽重兵：厚重锅炉装甲缓慢推进并自我修复。'},
+    'boltgun': {'name': '螺栓机枪手', 'hp': 72.0, 'spd': 16.0, 'dps': 6.0, 'rwd': 40, 'col': '#d0a070', 'et': 'mg', 'shoot': {'cd': 0.5, 'dmg': 7.0, 'range': 340.0, 'spd': 560.0}, 'desc': '螺栓机枪手：高射速轻机枪，单发伤害低但连绵不断。'},
+    'tech': {'name': '战地技师', 'hp': 90.0, 'spd': 20.0, 'dps': 6.0, 'rwd': 36, 'col': '#9be37a', 'et': 'rifle', 'heal': {'r': 125.0, 'hps': 9.0}, 'desc': '战地技师：抢修附近敌军单位，应优先清除。'},
+    'w7s': {'name': '兵工巨像', 'hp': 940.0, 'spd': 9.0, 'dps': 45.0, 'rwd': 175, 'col': '#ffcf7a', 'et': 'dao', 'special': 7, 'scale': 3.3, 'breach': 46.0,
+            'aura': {'r': 180.0, 'spd': 0.08, 'dps': 0.15}, 'regen': 0.025, 'slow_res': 0.50, 'summon': {'tp': 'worker', 'n': 1, 'cd': 6.0, 'max': 5},
+            'desc': '工业时空特殊敌军：兵工巨像缓慢回血，强化并召唤兵工工人。'},
+    'rocketinf': {'name': '火箭步兵', 'hp': 68.0, 'spd': 18.0, 'dps': 8.0, 'rwd': 38, 'col': '#d0a0ff', 'et': 'mortar', 'lob': {'cd': 3.0, 'dmg': 32.0, 'range': 360.0, 'r': 56.0, 'spd': 240.0}, 'desc': '火箭步兵：远程抛射火箭弹，范围轰炸设施。'},
+    'flareman': {'name': '星火快兵', 'hp': 42.0, 'spd': 48.0, 'dps': 14.0, 'rwd': 20, 'col': '#ff9ad0', 'et': 'smg', 'desc': '星火快兵：极高移速的突击兵，容易突破薄弱防线。'},
+    'missileman': {'name': '单兵导弹手', 'hp': 76.0, 'spd': 16.0, 'dps': 7.0, 'rwd': 44, 'col': '#e08aff', 'et': 'rifle', 'shoot': {'cd': 1.8, 'dmg': 24.0, 'range': 400.0, 'spd': 440.0}, 'desc': '单兵导弹手：超远射程重弹，优先摧毁其发射阵地。'},
+    'rocketshield': {'name': '重盾火箭兵', 'hp': 132.0, 'spd': 14.0, 'dps': 10.0, 'rwd': 48, 'col': '#b08aff', 'et': 'dao', 'lob': {'cd': 2.7, 'dmg': 30.0, 'range': 340.0, 'r': 60.0, 'spd': 230.0}, 'desc': '重盾火箭兵：扛盾推进并抛射火箭，攻防兼备。'},
+    'w8s': {'name': '星火火箭王', 'hp': 640.0, 'spd': 14.0, 'dps': 26.0, 'rwd': 145, 'col': '#ffb066', 'et': 'mortar', 'special': 8, 'scale': 3.0, 'breach': 38.0,
+            'lob': {'cd': 1.9, 'dmg': 48.0, 'range': 420.0, 'r': 88.0, 'spd': 260.0}, 'regen': 0.02, 'slow_res': 0.40,
+            'desc': '星火时空特殊敌军：火箭王远程重炮覆盖，范围巨大并会回血。'},
+    'doomguard': {'name': '终焉禁卫', 'hp': 165.0, 'spd': 20.0, 'dps': 26.0, 'rwd': 40, 'col': '#d0708a', 'et': 'dao', 'slow_res': 0.40, 'desc': '终焉禁卫：高阶重甲近卫，血厚且不惧减速。'},
+    'voidshot': {'name': '虚空射手', 'hp': 76.0, 'spd': 18.0, 'dps': 8.0, 'rwd': 44, 'col': '#c08ad0', 'et': 'mg', 'shoot': {'cd': 0.7, 'dmg': 15.0, 'range': 380.0, 'spd': 620.0}, 'desc': '虚空射手：高频远程点射，火力压制极强。'},
+    'shadowdoc': {'name': '暗影医护', 'hp': 98.0, 'spd': 22.0, 'dps': 6.0, 'rwd': 44, 'col': '#ff8ad0', 'et': 'rifle', 'heal': {'r': 140.0, 'hps': 12.0}, 'desc': '暗影医护：大范围高效治疗，必须第一时间击杀。'},
+    'doomlob': {'name': '末日炮手', 'hp': 105.0, 'spd': 15.0, 'dps': 10.0, 'rwd': 48, 'col': '#ff7ab0', 'et': 'mortar', 'lob': {'cd': 2.2, 'dmg': 44.0, 'range': 400.0, 'r': 80.0, 'spd': 250.0}, 'desc': '末日炮手：超远范围重型榴弹，覆盖面积极大。'},
+    'w9s': {'name': '终焉审判者', 'hp': 1200.0, 'spd': 12.0, 'dps': 50.0, 'rwd': 190, 'col': '#ff3b6a', 'et': 'mg', 'special': 9, 'scale': 3.5, 'breach': 50.0,
+            'shoot': {'cd': 0.9, 'dmg': 22.0, 'range': 380.0, 'spd': 640.0}, 'regen': 0.03, 'slow_res': 0.80, 'aura': {'r': 180.0, 'spd': 0.12, 'dps': 0.18},
+            'summon': {'tp': 'doomguard', 'n': 1, 'cd': 8.0, 'max': 4},
+            'desc': '终焉时空特殊敌军：终焉审判者回血、射击、强化全军并召唤终焉禁卫。'},
+})
+TD_ENEMY_ORDER = ['grunt', 'runner', 'shield', 'art', 'gunner', 'medic', 'sapper', 'bomber', 'boss',
+                  'scout', 'sandman', 'volley', 'banner', 'w0s',
+                  'snowfoot', 'icerider', 'frostshot', 'icecorps', 'w1s',
+                  'ember', 'magma', 'firelob', 'burner', 'w2s',
+                  'sparker', 'arcgun', 'shockdoc', 'capacitor', 'w3s',
+                  'sapper2', 'plater', 'autogun', 'repairman', 'w4s',
+                  'para', 'jetgun', 'skyboat', 'airdoc', 'w5s',
+                  'raider', 'scrap', 'junkshot', 'roaddoc', 'w6s',
+                  'worker', 'steam', 'boltgun', 'tech', 'w7s',
+                  'rocketinf', 'flareman', 'missileman', 'rocketshield', 'w8s',
+                  'doomguard', 'voidshot', 'shadowdoc', 'doomlob', 'w9s']
 TD_ENEMY_DESC = {'grunt': '普通近战步兵，贴近设施后持续攻击。', 'runner': '高速快兵，血量较低但突破很快。', 'shield': '高血量盾兵，适合用范围炮火处理。', 'art': '炮组，高伤害慢速推进。',
                  'gunner': '机枪手：停在射程内，向同排防御连续发射子弹。', 'medic': '医疗兵：持续治疗周围敌兵，优先击杀。', 'sapper': '爆破兵：贴近设施后自爆，造成高额范围伤害。', 'bomber': '掷弹兵：停在射程内投掷榴弹，抛物落点范围伤害设施与驻守步兵。', 'boss': '重装BOSS：血厚且冲进指挥部伤害极高。'}
+for _ek, _ev in TD_ENEMIES.items():
+    if _ev.get('desc'):
+        TD_ENEMY_DESC[_ek] = _ev['desc']
+TD_ETYPE = {}
+for _sk, _sv in {'shield': 0.35, 'boss': 0.20, 'sandman': 0.25, 'w0s': 0.15, 'snowfoot': 0.15, 'w1s': 0.25,
+                  'magma': 0.20, 'w2s': 0.20, 'capacitor': 0.25, 'w3s': 0.20, 'plater': 0.30, 'w4s': 0.35,
+                  'w5s': 0.20, 'scrap': 0.25, 'w6s': 0.20, 'steam': 0.25, 'w7s': 0.30, 'rocketshield': 0.30,
+                  'w8s': 0.20, 'doomguard': 0.25, 'w9s': 0.30, 'autogun': 0.20}.items():
+    TD_ENEMIES[_sk]['shield'] = _sv
+TD_WORLD_ENEMIES = [
+    ('scout', 'sandman', 'volley', 'banner', 'w0s'),
+    ('snowfoot', 'icerider', 'frostshot', 'icecorps', 'w1s'),
+    ('ember', 'magma', 'firelob', 'burner', 'w2s'),
+    ('sparker', 'arcgun', 'shockdoc', 'capacitor', 'w3s'),
+    ('sapper2', 'plater', 'autogun', 'repairman', 'w4s'),
+    ('para', 'jetgun', 'skyboat', 'airdoc', 'w5s'),
+    ('raider', 'scrap', 'junkshot', 'roaddoc', 'w6s'),
+    ('worker', 'steam', 'boltgun', 'tech', 'w7s'),
+    ('rocketinf', 'flareman', 'missileman', 'rocketshield', 'w8s'),
+    ('doomguard', 'voidshot', 'shadowdoc', 'doomlob', 'w9s'),
+]
+TD_WORLD_SPECIAL = [q[-1] for q in TD_WORLD_ENEMIES]
+TD_ENEMY_TAGS = {'grunt': '近战', 'runner': '突进', 'shield': '重甲', 'art': '炮击', 'gunner': '远程射击', 'medic': '治疗', 'sapper': '自爆', 'bomber': '范围炮击', 'boss': '首领'}
+
+
+def td_enemy_tag(et):
+    if et in TD_ENEMY_TAGS:
+        return TD_ENEMY_TAGS[et]
+    E = TD_ENEMIES.get(et) or {}
+    if E.get('special') is not None:
+        return '时空特殊'
+    if E.get('aura'):
+        return '光环'
+    if E.get('heal'):
+        return '治疗'
+    if E.get('boom'):
+        return '自爆'
+    if E.get('lob'):
+        return '范围炮击'
+    if E.get('shoot'):
+        return '远程射击'
+    if E.get('spd', 0) >= 36:
+        return '突进'
+    if E.get('hp', 0) >= 110:
+        return '重甲'
+    return '近战'
+
+
+def td_world_special(world=None):
+    wd = td_world_clamp(world if world is not None else G.get('td_world', 0))
+    return TD_WORLD_SPECIAL[wd]
+
+
+def td_enemy_shield_setup(e, E):
+    _sm = max(0.0, float(E.get('shield', 0.0))) * float(e.get('maxhp', 0.0))
+    e['shp_max'] = _sm
+    e['shp'] = _sm
+    return e
+
+
+def td_enemy_damage(e, dmg):
+    try:
+        d = max(0.0, float(dmg))
+    except Exception:
+        return 0.0
+    if d <= 0.0:
+        return 0.0
+    _sh = max(0.0, float(e.get('shp', 0.0)))
+    if _sh > 0.0:
+        _ab = min(_sh, d)
+        e['shp'] = _sh - _ab
+        d -= _ab
+        e['sh_hit'] = 0.14
+        if e['shp'] <= 0.001:
+            e['shp'] = 0.0
+            e['sh_break'] = 0.36
+    if d > 0.0:
+        e['hp'] = float(e.get('hp', 0.0)) - d
+    return d
+
+
+def td_enemy_child(T, parent, tp, hp_ratio=0.7, dx=-18.0):
+    if tp not in TD_ENEMIES:
+        return None
+    ch = td_new_enemy(T, tp, int(parent.get('row', 0)), int(T.get('wave', 1) or 1))
+    ch['x'] = max(130.0, float(parent.get('x', TD_W - 62)) + float(dx))
+    ch['y'] = float(parent.get('y', TD_FY0 + int(parent.get('row', 0)) * TD_LH + TD_LH / 2.0))
+    ch['tier'] = int(parent.get('tier', ch.get('tier', 1)))
+    _ratio = max(0.05, float(hp_ratio))
+    ch['maxhp'] = max(1.0, float(ch.get('maxhp', 1.0)) * _ratio)
+    ch['hp'] = ch['maxhp']
+    ch['shp_max'] = float(ch.get('shp_max', 0.0)) * _ratio
+    ch['shp'] = ch['shp_max']
+    ch['carry'] = 0
+    ch['is_child'] = 1
+    ch['sum_n'] = 0
+    return ch
 TD_DECK_BASE, TD_DECK_CAP = 4, 17
 TD_ENERGY_BASE, TD_ENERGY_CAP = 3, 5
 TD_CART_CAP = 5
@@ -7930,15 +8128,36 @@ def td_diff_idx(v=None):
     if v is None:
         v = G.get('td_diff', 0)
     if isinstance(v, str):
-        return 1 if v.strip().lower() in ('1', 'hard', '困难', 'hardcore') else 0
+        _t = v.strip().lower()
+        if _t in ('2', 'expert', '专家', 'master', 'extreme'):
+            return 2
+        return 1 if _t in ('1', 'hard', '困难', 'hardcore') else 0
     try:
-        return 1 if int(v or 0) else 0
+        return max(0, min(2, int(v or 0)))
     except Exception:
         return 0
 
 
 def td_diff_info(v=None):
     return TD_DIFFS[td_diff_idx(v)]
+
+
+def td_max_level(diff=None):
+    return int(TD_DIFFS[td_diff_idx(diff)].get('levels', TD_LEVELS))
+
+
+def td_diff_keys(diff=None):
+    di = td_diff_idx(diff)
+    if di == 2:
+        return ('td_world_prog_expert', 'td_world_rewards_expert')
+    if di == 1:
+        return ('td_world_prog_hard', 'td_world_rewards_hard')
+    return ('td_world_prog', 'td_world_rewards')
+
+
+def td_diff_word(diff=None):
+    di = td_diff_idx(diff)
+    return '专家' if di == 2 else ('困难' if di == 1 else '时空')
 
 
 def td_dung_clamp(d):
@@ -8062,8 +8281,9 @@ def td_battle_title(T):
         return '副本·%s %d/%d层 · %d/%d波' % (TD_DUNGEONS[dg]['short'], st, TD_DUNG_STAGES, T.get('wave', 1), T.get('maxwave', 10))
     di = td_diff_idx(T.get('diff', G.get('td_diff', 0)))
     wd = td_world_clamp(T.get('world', G.get('td_world', 0)))
-    lv = max(1, min(TD_LEVELS, int(T.get('level', 1) or 1)))
-    return '%s·%s %d/25关 · 第%d/%d波' % (TD_DIFFS[di]['name'], TD_WORLD_DEFS[wd]['name'][:2], lv, T.get('wave', 1), T.get('maxwave', 10))
+    _mx = td_max_level(di)
+    lv = max(1, min(_mx, int(T.get('level', 1) or 1)))
+    return '%s·%s %d/%d关 · 第%d/%d波' % (TD_DIFFS[di]['name'], TD_WORLD_DEFS[wd]['name'][:2], lv, _mx, T.get('wave', 1), T.get('maxwave', 10))
 
 
 def td_battle_ctx_line(T):
@@ -8072,19 +8292,22 @@ def td_battle_ctx_line(T):
         return '副本·%s 第%d/%d层' % (TD_DUNGEONS[dg]['name'], td_dung_stage_clamp(T.get('dstage', 1)), TD_DUNG_STAGES)
     di = td_diff_idx(T.get('diff', G.get('td_diff', 0)))
     wd = td_world_clamp(T.get('world', G.get('td_world', 0)))
-    return '%s·%s 第%d/%d关' % (TD_DIFFS[di]['name'], TD_WORLD_DEFS[wd]['name'], max(1, min(TD_LEVELS, int(T.get('level', 1) or 1))), TD_LEVELS)
+    _mx = td_max_level(di)
+    return '%s·%s 第%d/%d关' % (TD_DIFFS[di]['name'], TD_WORLD_DEFS[wd]['name'], max(1, min(_mx, int(T.get('level', 1) or 1))), _mx)
 
 
 def td_world_prog_raw(diff=None):
-    if td_diff_idx(diff) == 1:
-        arr = G.get('td_world_prog_hard')
+    _di = td_diff_idx(diff)
+    _mx = td_max_level(_di)
+    if _di != 0:
+        arr = G.get(td_diff_keys(_di)[0])
         out = []
         for i in range(TD_WORLDS):
             try:
                 v = int(arr[i] or 0) if isinstance(arr, list) and i < len(arr) else 0
             except Exception:
                 v = 0
-            out.append(max(0, min(TD_WORLD_LEVELS, v)))
+            out.append(max(0, min(_mx, v)))
         return out
     arr = G.get('td_world_prog')
     old = G.get('td_prog', 1)
@@ -8111,14 +8334,14 @@ def td_world_unlocked(w=None, diff=None):
     if w is None:
         w = G.get('td_world', 0)
     w = td_world_clamp(w)
-    return min(TD_WORLD_LEVELS, td_world_prog_raw(diff)[w] + 1)
+    return min(td_max_level(diff), td_world_prog_raw(diff)[w] + 1)
 
 
 def td_world_done(w=None, diff=None):
     td_ensure_prog()
     if w is None:
         w = G.get('td_world', 0)
-    return td_world_prog_raw(diff)[td_world_clamp(w)] >= TD_WORLD_LEVELS
+    return td_world_prog_raw(diff)[td_world_clamp(w)] >= td_max_level(diff)
 
 
 def td_world_reward_kind(w=None):
@@ -8133,7 +8356,7 @@ def td_world_reward_label(w=None):
 def td_world_reward_claimed(w=None, diff=None):
     td_ensure_prog()
     w = td_world_clamp(G.get('td_world', 0) if w is None else w)
-    arr = G.get('td_world_rewards_hard' if td_diff_idx(diff) == 1 else 'td_world_rewards')
+    arr = G.get(td_diff_keys(diff)[1])
     return bool(isinstance(arr, list) and w < len(arr) and int(arr[w] or 0))
 
 
@@ -8224,7 +8447,7 @@ def td_world_wave_gold(w=None):
 
 def td_grant_world_reward(w=None, diff=None):
     di = td_diff_idx(diff)
-    arrk = 'td_world_rewards_hard' if di == 1 else 'td_world_rewards'
+    arrk = td_diff_keys(di)[1]
     w = td_world_clamp(G.get('td_world', 0) if w is None else w)
     arr = G.get(arrk)
     if not isinstance(arr, list):
@@ -8241,7 +8464,7 @@ def td_grant_world_reward(w=None, diff=None):
         lvmap = {}
         G['td_level'] = lvmap
     nm = TD_DEFS[rk]['name']
-    pfx = '第12关困难奖励' if di == 1 else '第12关时空奖励'
+    pfx = '第12关%s奖励' % td_diff_word(di)
     if int(lvmap.get(rk, 0) or 0) < 1:
         lvmap[rk] = 1
         return {'kind': rk, 'name': nm, 'unlocked': True, 'shards': 0,
@@ -8320,6 +8543,24 @@ def td_ensure_prog():
         except Exception:
             _wrh.append(0)
     G['td_world_rewards_hard'] = _wrh
+    _wparr = G.get('td_world_prog_expert')
+    _wpe = []
+    _mx_ex = td_max_level(2)
+    for _wi in range(TD_WORLDS):
+        try:
+            _wv = int(_wparr[_wi] or 0) if isinstance(_wparr, list) and _wi < len(_wparr) else 0
+        except Exception:
+            _wv = 0
+        _wpe.append(max(0, min(_mx_ex, _wv)))
+    G['td_world_prog_expert'] = _wpe
+    _wrer = G.get('td_world_rewards_expert')
+    _wre = []
+    for _wi in range(TD_WORLDS):
+        try:
+            _wre.append(1 if (isinstance(_wrer, list) and _wi < len(_wrer) and int(_wrer[_wi] or 0)) else 0)
+        except Exception:
+            _wre.append(0)
+    G['td_world_rewards_expert'] = _wre
     G['td_diff'] = td_diff_idx()
     G['td_dung_prog'] = td_dung_prog_raw()
     for _wi in range(TD_WORLDS):
@@ -8327,6 +8568,8 @@ def td_ensure_prog():
             td_grant_world_reward(_wi, 0)
         if _wh[_wi] >= TD_WORLD_REWARD_LEVEL and not _wrh[_wi]:
             td_grant_world_reward(_wi, 1)
+        if _wpe[_wi] >= TD_WORLD_REWARD_LEVEL and not _wre[_wi]:
+            td_grant_world_reward(_wi, 2)
     _wc = G['td_world_prog'][G['td_world']]
     G['td_prog'] = min(TD_LEVELS, (_wc + 1) if _wc < TD_WORLD_LEVELS else TD_LEVELS)
     G['td_deck_lv'] = max(0, min(TD_DECK_CAP - TD_DECK_BASE, int(G.get('td_deck_lv', 0) or 0)))
@@ -8830,11 +9073,17 @@ def td_set_dmg(T, x, y, n, col='#ffffff'):
     fx.append({'kind': 'dmg', 'x': x + random.uniform(-8, 8), 'y': y - 22, 'txt': '-%d' % n, 'val': n, 't': 0.0, 'dur': 0.55, 'col': col})
 
 
-def td_wave_list(w, maxw=10, level=1, world=0):
+def td_wave_list(w, maxw=10, level=1, world=0, diff=0):
     wd = td_world_clamp(world)
+    _di = td_diff_idx(diff)
+    _qm = 1.75 if _di == 2 else 1.0
+    _gs = (0.82 if _di == 2 else 1.0)
     rnd = random.Random(9000 + w * 17 + 3 + level * 101 + wd * 1009)
     out = []
     def add(tp, n, gap):
+        if n > 0 and _qm > 1.0:
+            n = max(1, int(round(n * _qm)))
+        gap = gap * _gs
         for i in range(n):
             out.append((0.4 + i * gap + rnd.uniform(0.0, 0.35), tp, rnd.randrange(TD_ROWS)))
     add('grunt', 2 + w + (level - 1) // 4 + wd // 2, 1.05)
@@ -8853,8 +9102,18 @@ def td_wave_list(w, maxw=10, level=1, world=0):
         add('medic', 1 + (w - 5) // 4, 2.7)
     if w >= 8:
         add('shield', 1, 3.0)
+    _we = TD_WORLD_ENEMIES[wd]
+    if w >= 2:
+        add(_we[0], 1 + (w - 2) // 3, 1.5)
+    if w >= 4:
+        add(_we[1], 1 + (w - 4) // 3, 2.0)
+    if w >= 5:
+        add(_we[2], 1 + (w - 5) // 4, 2.3)
+    if w >= 7:
+        add(_we[3], 1 + (w - 7) // 4, 2.6)
     if w >= maxw:
         out.append((1.0, 'boss', 2))
+        add(_we[4], 1 + (1 if wd >= 4 else 0), 3.4)
     return out
 
 
@@ -8895,25 +9154,32 @@ def td_dung_wave_list(dg, stage, w):
 
 def td_new_enemy(T, tp, row, wave):
     E = TD_ENEMIES[tp]
+    _is_sp = E.get('special') is not None
+    _big = (tp == 'boss') or _is_sp
     T = T or {}
     if td_is_dungeon(T):
         lv = td_dung_stage_clamp(T.get('dstage', T.get('level', 1)))
         wd = td_world_clamp(T.get('world', G.get('td_world', 0)))
-        tier = td_dung_tier(T) + (1 if tp == 'boss' else 0)
+        tier = td_dung_tier(T) + (1 if _big else 0)
         tier = max(1, min(10, int(tier)))
         sc = td_dung_scale(T.get('dungeon', 0), lv)
     else:
+        di = td_diff_idx(T.get('diff', G.get('td_diff', 0)))
         try:
-            lv = max(1, min(TD_LEVELS, int(T.get('level', 1) or 1)))
+            lv = max(1, min(td_max_level(di), int(T.get('level', 1) or 1)))
         except Exception:
             lv = 1
         wd = td_world_clamp(T.get('world', G.get('td_world', 0)))
-        di = td_diff_idx(T.get('diff', G.get('td_diff', 0)))
         if di == 1:
             tier = 2 + (0 if lv <= 8 else (1 if lv <= 17 else 2))
-            if int(wave or 1) >= 6 or tp == 'boss':
+            if int(wave or 1) >= 6 or _big:
                 tier += 1
             tier = max(2, min(4, int(tier)))
+        elif di == 2:
+            tier = 6 + (0 if lv <= 4 else (1 if lv <= 8 else 2))
+            if int(wave or 1) >= 10 or _big:
+                tier += 1
+            tier = max(6, min(8, int(tier)))
         else:
             tier = 1
         sc = td_world_scale(wd, lv)
@@ -8925,9 +9191,11 @@ def td_new_enemy(T, tp, row, wave):
     rwd = E['rwd'] + TD_TIER_RWD * (tier - 1) + wd * 2
     x = TD_W - 62
     y = TD_FY0 + row * TD_LH + TD_LH / 2.0
-    return {'tp': tp, 'x': x, 'y': y, 'row': row, 'hp': hp, 'maxhp': hp, 'bob': random.random() * 6.0, 'tier': tier, 'dps': dps, 'rwd': rwd,
-            'scd': random.uniform(0.35, 0.9), 'lob_t': random.uniform(0.8, 1.5), 'heal_t': 0.0, 'fire_t': 0.0,
-            'carry': 1 if (tp == 'boss' or random.random() < 0.10) else 0}
+    e = {'tp': tp, 'x': x, 'y': y, 'row': row, 'hp': hp, 'maxhp': hp, 'bob': random.random() * 6.0, 'tier': tier, 'dps': dps, 'rwd': rwd,
+         'scd': random.uniform(0.35, 0.9), 'lob_t': random.uniform(0.8, 1.5), 'heal_t': 0.0, 'fire_t': 0.0,
+         'sum_t': random.uniform(1.2, 2.8), 'sum_n': 0, 'sh_hit': 0.0, 'sh_break': 0.0,
+         'carry': 1 if (_big or random.random() < 0.10) else 0}
+    return td_enemy_shield_setup(e, E)
 
 
 def td_start_wave(T):
@@ -8937,7 +9205,7 @@ def td_start_wave(T):
     if td_is_dungeon(T):
         T['spawns'] = td_dung_wave_list(T.get('dungeon', 0), T.get('dstage', T.get('level', 1)), T['wave'])
     else:
-        T['spawns'] = td_wave_list(T['wave'], T.get('maxwave', 10), T.get('level', 1), T.get('world', G.get('td_world', 0)))
+        T['spawns'] = td_wave_list(T['wave'], T.get('maxwave', 10), T.get('level', 1), T.get('world', G.get('td_world', 0)), T.get('diff', G.get('td_diff', 0)))
     T['spawn_t'] = 0.0
     T['prep_t'] = 0.0
     td_snd('drum', 0.2)
@@ -9092,7 +9360,7 @@ def td_trap_explode(T, d, mult=1.0, consume=True, txt='陷阱引爆！'):
     for e in T['enemies']:
         if e.get('hp', 0) > 0 and math.hypot(e['x'] - x, e['y'] - y) <= spl:
             e['killer'] = kind
-            e['hp'] -= dmg
+            td_enemy_damage(e, dmg)
             td_set_dmg(T, e['x'], e['y'], dmg, '#ffcf4a')
             e['hit'] = 0.2
             if st >= 3 or mult > 1.0:
@@ -9208,7 +9476,7 @@ def td_cast_ult(T, d, from_bean=False):
         for e in es[:4]:
             nd = D['dmg'] * sm * 1.6 * _skm
             e['killer'] = 'mg'
-            e['hp'] -= nd
+            td_enemy_damage(e, nd)
             td_set_dmg(T, e['x'], e['y'], nd, '#ffe27a')
             e['hit'] = 0.14
             T['projs'].append({'x0': x, 'y0': y + random.uniform(-8, 8), 'x1': e['x'], 'y1': e['y'], 't': 0.0, 'dur': 0.16, 'arc': 0.0, 'src': 'mg'})
@@ -9260,7 +9528,7 @@ def td_cast_ult(T, d, from_bean=False):
             if e['row'] == d['row'] and e['hp'] > 0:
                 nd = D['dmg'] * sm * 9.0 * _skm
                 e['killer'] = 'flamer'
-                e['hp'] -= nd
+                td_enemy_damage(e, nd)
                 td_set_dmg(T, e['x'], e['y'], nd, '#ff7a3c')
                 e['hit'] = 0.2
                 e['slow_t'] = max(e.get('slow_t', 0.0), 3.0 * _skd)
@@ -9273,7 +9541,7 @@ def td_cast_ult(T, d, from_bean=False):
         for e in _rowes:
             nd = D['dmg'] * sm * 4.0 * _skm
             e['killer'] = 'laser'
-            e['hp'] -= nd
+            td_enemy_damage(e, nd)
             td_set_dmg(T, e['x'], e['y'], nd, '#5fe8ff')
             e['hit'] = 0.2
         T['projs'].append({'x0': x, 'y0': y, 'x1': TD_W - 10, 'y1': y, 't': 0.0, 'dur': 0.55, 'arc': 0.0, 'src': 'laser'})
@@ -9283,7 +9551,7 @@ def td_cast_ult(T, d, from_bean=False):
             if e['hp'] > 0:
                 nd = D['dmg'] * sm * 2.4 * _skm
                 e['killer'] = 'tesla'
-                e['hp'] -= nd
+                td_enemy_damage(e, nd)
                 td_set_dmg(T, e['x'], e['y'], nd, '#c9b0ff')
                 e['hit'] = 0.2
                 e['slow_t'] = max(e.get('slow_t', 0.0), 1.5 * _skd)
@@ -9295,7 +9563,7 @@ def td_cast_ult(T, d, from_bean=False):
             e = es[0]
             nd = D['dmg'] * sm * 5.0 * (1.4 if _skw else 1.0)
             e['killer'] = 'sniper'
-            e['hp'] -= nd
+            td_enemy_damage(e, nd)
             td_set_dmg(T, e['x'], e['y'], nd, '#ffd35a')
             e['hit'] = 0.3
             T['projs'].append({'x0': x, 'y0': y, 'x1': e['x'], 'y1': e['y'], 't': 0.0, 'dur': 0.2, 'arc': 0.0, 'src': 'sniper'})
@@ -9305,7 +9573,7 @@ def td_cast_ult(T, d, from_bean=False):
             if e['hp'] > 0:
                 nd = D['dmg'] * sm * 1.5 * _skm
                 e['killer'] = 'icetower'
-                e['hp'] -= nd
+                td_enemy_damage(e, nd)
                 td_set_dmg(T, e['x'], e['y'], nd, '#8fe3f0')
                 e['slow_t'] = max(e.get('slow_t', 0.0), 5.0 * _skd)
                 e['ice_t'] = max(e.get('ice_t', 0.0), 5.0 * _skd)
@@ -9323,7 +9591,7 @@ def td_cast_ult(T, d, from_bean=False):
             if e['row'] == d['row'] and e['hp'] > 0:
                 nd = D['dmg'] * sm * 2.0 * _skm
                 e['killer'] = 'minigun'
-                e['hp'] -= nd
+                td_enemy_damage(e, nd)
                 td_set_dmg(T, e['x'], e['y'], nd, '#9be37a')
                 T['projs'].append({'x0': x, 'y0': y, 'x1': e['x'], 'y1': e['y'], 't': 0.0, 'dur': 0.1, 'arc': 0.0, 'src': 'minigun'})
         td_fx(T, 'text', x, y - 38, '枪林弹雨%s！' % _skfx, 1.0)
@@ -9566,9 +9834,9 @@ def td_on_win(T):
     di = td_diff_idx(T.get('diff', G.get('td_diff', 0)))
     T['diff'] = di
     _wdi = td_world_clamp(T.get('world', G.get('td_world', 0)))
-    _lvl = max(1, min(TD_LEVELS, int(T.get('level', 1) or 1)))
+    _lvl = max(1, min(td_max_level(di), int(T.get('level', 1) or 1)))
     T['world'] = _wdi
-    _arrk = 'td_world_prog_hard' if di == 1 else 'td_world_prog'
+    _arrk = td_diff_keys(di)[0]
     _wp = G.get(_arrk)
     if not isinstance(_wp, list):
         _wp = [0] * TD_WORLDS
@@ -9577,7 +9845,8 @@ def td_on_win(T):
         _wp.append(0)
     _old_cl = int(_wp[_wdi] or 0)
     _was_claimed = td_world_reward_claimed(_wdi, di)
-    _wp[_wdi] = max(0, min(TD_WORLD_LEVELS, max(_old_cl, _lvl)))
+    _wmx = td_max_level(di)
+    _wp[_wdi] = max(0, min(_wmx, max(_old_cl, _lvl)))
     G[_arrk] = _wp[:TD_WORLDS]
     G['td_world'] = _wdi
     if di == 0:
@@ -9589,7 +9858,7 @@ def td_on_win(T):
         if _rinfo:
             _wr_msg = _rinfo.get('msg')
     elif _lvl == TD_WORLD_REWARD_LEVEL and _wrc:
-        _wr_msg = '第12关%s奖励：%s（已领取）' % ('困难' if di == 1 else '时空', TD_DEFS[TD_WORLD_DEFS[_wdi]['reward']]['name'])
+        _wr_msg = '第12关%s奖励：%s（已领取）' % (td_diff_word(di), TD_DEFS[TD_WORLD_DEFS[_wdi]['reward']]['name'])
     T['world_reward_msg'] = _wr_msg
     T['chest'] = td_make_chest(_lvl, _wdi)
     _wfr = 500
@@ -9673,7 +9942,7 @@ def td_update(T, dt):
             for e in T['enemies']:
                 if e['hp'] > 0 and math.hypot(e['x'] - ex, e['y'] - ey) <= pj['splash']:
                     e['killer'] = pj.get('src', e.get('killer'))
-                    e['hp'] -= pj['hitdmg']
+                    td_enemy_damage(e, pj['hitdmg'])
                     td_set_dmg(T, e['x'], e['y'], pj['hitdmg'], '#ffcf7a')
                     e['hit'] = 0.12
                     if pj.get('slow'):
@@ -9724,7 +9993,7 @@ def td_update(T, dt):
             e['burn_t'] = max(0.0, e['burn_t'] - dt)
             _bd = e.get('burn_dps', 0.0) * dt
             e['killer'] = 'flamer'
-            e['hp'] -= _bd
+            td_enemy_damage(e, _bd)
             e['burn_fx_t'] = e.get('burn_fx_t', 0.0) + dt
             if e['burn_fx_t'] >= 0.45:
                 e['burn_fx_t'] = 0.0
@@ -9810,7 +10079,7 @@ def td_update(T, dt):
                         td_fx(T, 'text', d['x'], d['y'] - 36, '弹幕风暴！', 1.0)
                         for e in rowes:
                             e['killer'] = 'mg'
-                            e['hp'] -= D['dmg'] * smu * 4.0
+                            td_enemy_damage(e, D['dmg'] * smu * 4.0)
                             td_set_dmg(T, e['x'], e['y'], D['dmg'] * smu * 4.0, '#ffe27a')
                             e['hit'] = 0.12
                             for _ in range(2):
@@ -9844,7 +10113,7 @@ def td_update(T, dt):
                             for e in _es:
                                 nd = D['dmg'] * _sm * (1.25 if st >= 3 else 1.0) * (1.5 if st >= 5 else 1.0) * (1.3 if _ub else 1.0)
                                 e['killer'] = 'flamer'
-                                e['hp'] -= nd * 0.55
+                                td_enemy_damage(e, nd * 0.55)
                                 td_set_dmg(T, e['x'], e['y'], nd * 0.55, '#ffb066')
                                 e['hit'] = 0.08
                                 e['burn_t'] = max(e.get('burn_t', 0.0), 2.2)
@@ -9868,7 +10137,7 @@ def td_update(T, dt):
                             for e, k in _hits:
                                 nd = _base * k
                                 e['killer'] = 'laser'
-                                e['hp'] -= nd
+                                td_enemy_damage(e, nd)
                                 td_set_dmg(T, e['x'], e['y'], nd, '#5fe8ff')
                                 e['hit'] = 0.12
                             T['projs'].append({'x0': d['x'], 'y0': d['y'], 'x1': min(TD_W - 20, d['x'] + D['range']), 'y1': d['y'], 't': 0.0, 'dur': 0.14, 'arc': 0.0, 'src': 'laser'})
@@ -9881,7 +10150,7 @@ def td_update(T, dt):
                             for ci, e in enumerate(_es):
                                 nd = D['dmg'] * _sm * (1.2 if st >= 3 else 1.0) * (1.3 if _ub else 1.0) * (0.85 ** ci)
                                 e['killer'] = 'tesla'
-                                e['hp'] -= nd
+                                td_enemy_damage(e, nd)
                                 td_set_dmg(T, e['x'], e['y'], nd, '#c9b0ff')
                                 e['hit'] = 0.1
                                 T['projs'].append({'x0': _px0, 'y0': _py0, 'x1': e['x'], 'y1': e['y'], 't': 0.0, 'dur': 0.12, 'arc': 0.0, 'src': 'tesla'})
@@ -9904,7 +10173,7 @@ def td_update(T, dt):
                             for e in _es:
                                 nd = D['dmg'] * _sm * (1.25 if st >= 3 else 1.0) * (1.3 if _ub else 1.0)
                                 e['killer'] = 'icetower'
-                                e['hp'] -= nd
+                                td_enemy_damage(e, nd)
                                 td_set_dmg(T, e['x'], e['y'], nd, '#8fe3f0')
                                 e['hit'] = 0.1
                                 _sl = 2.0 + (0.6 if st >= 3 else 0.0) + (1.5 if st >= 5 else 0.0) + (1.0 if _ub else 0.0)
@@ -9965,7 +10234,7 @@ def td_update(T, dt):
                             for e2 in T['enemies']:
                                 if e2['row'] == d['row'] and e2['hp'] > 0:
                                     e2['killer'] = 'mg'
-                                    e2['hp'] -= pier
+                                    td_enemy_damage(e2, pier)
                                     td_set_dmg(T, e2['x'], e2['y'], pier, '#8fe3ff')
                                     e2['hit'] = 0.12
                             T['projs'].append({'x0': d['x'], 'y0': d['y'], 'x1': TD_W - 20, 'y1': d['y'], 't': 0.0, 'dur': 0.22, 'arc': 0.0, 'src': 'mg'})
@@ -10010,7 +10279,7 @@ def td_update(T, dt):
                         for e in T['enemies']:
                             if e['hp'] > 0 and math.hypot(e['x'] - best['x'], e['y'] - best['y']) <= 160:
                                 e['killer'] = 'missile'
-                                e['hp'] -= nd
+                                td_enemy_damage(e, nd)
                                 td_set_dmg(T, e['x'], e['y'], nd, '#ffb066')
                                 e['hit'] = 0.2
                         td_fx(T, 'boom', best['x'], best['y'], '核弹头！', 0.7, 150.0)
@@ -10132,9 +10401,51 @@ def td_update(T, dt):
         if sd['hp'] > 0:
             sol_blk.setdefault(sd['row'], []).append(sd)
     _w_enemy_spd = td_world_enemy_spd_mul(T.get('world')) * td_dung_spd_mul(T)
+    _auras = []
+    for _ae in T['enemies']:
+        if _ae.get('hp', 0) > 0:
+            _au = TD_ENEMIES.get(_ae.get('tp'), {}).get('aura')
+            if _au:
+                _auras.append((_ae, _au))
+    _sum_new = []
+    _split_new = []
     for e in T['enemies']:
         if e['hp'] <= 0:
             continue
+        E = TD_ENEMIES[e['tp']]
+        if e.get('sh_hit', 0.0) > 0:
+            e['sh_hit'] = max(0.0, e['sh_hit'] - dt)
+        if e.get('sh_break', 0.0) > 0:
+            e['sh_break'] = max(0.0, e['sh_break'] - dt)
+        _spd_mul = 1.0
+        _dps_mul = 1.0
+        for _ae, _au in _auras:
+            if _ae is not e and _ae.get('hp', 0) > 0 and math.hypot(_ae['x'] - e['x'], _ae['y'] - e['y']) <= float(_au.get('r', 140.0)):
+                _spd_mul += float(_au.get('spd', 0.0))
+                _dps_mul += float(_au.get('dps', 0.0))
+        _rge = E.get('rage')
+        if _rge and e['hp'] <= e['maxhp'] * float(_rge.get('hp', 0.5)):
+            _spd_mul *= float(_rge.get('spd', 1.3))
+            _dps_mul *= float(_rge.get('dps', 1.3))
+        _spd_mul = min(1.75, _spd_mul)
+        _dps_mul = min(1.85, _dps_mul)
+        if E.get('regen') and e['hp'] < e['maxhp']:
+            e['hp'] = min(e['maxhp'], e['hp'] + e['maxhp'] * float(E['regen']) * dt)
+            if random.random() < dt * 1.2:
+                e['heal_t'] = 0.12
+        _smn = E.get('summon')
+        if _smn and e['x'] > 190 and int(e.get('sum_n', 0)) < int(_smn.get('max', 4)):
+            e['sum_t'] = float(e.get('sum_t', 2.0)) - dt
+            if e['sum_t'] <= 0:
+                e['sum_t'] = float(_smn.get('cd', 7.0))
+                _cnt = int(_smn.get('n', 1))
+                for _si in range(_cnt):
+                    _sm = td_enemy_child(T, e, _smn.get('tp', 'grunt'), 0.65, -16.0 - _si * 16.0)
+                    if _sm is not None:
+                        _sum_new.append(_sm)
+                e['sum_n'] = int(e.get('sum_n', 0)) + _cnt
+                e['heal_t'] = 0.12
+                td_fx(T, 'text', e['x'], e['y'] - 44, '呼叫增援！', 0.8)
         target = None
         tkind = ''
         for d in T['defs']:
@@ -10150,8 +10461,7 @@ def td_update(T, dt):
                     target = sd
                     tkind = 'sol'
         if target is not None and abs(target['x'] - e['x']) <= 42:
-            E = TD_ENEMIES[e['tp']]
-            if e['tp'] == 'sapper':
+            if E.get('boom'):
                 _bdmg = float(E.get('boom', {}).get('dmg', 85.0)) * (1.0 + TD_TIER_SPEC * (int(e.get('tier', 1)) - 1)) * td_dung_ranged_mul(T)
                 target['hp'] -= _bdmg
                 if tkind == 'def':
@@ -10160,13 +10470,14 @@ def td_update(T, dt):
                         if _od is not target and math.hypot(_od['x'] - target['x'], _od['y'] - target['y']) <= float(E.get('boom', {}).get('r', 78.0)):
                             _od['hp'] -= _bdmg * 0.5
                 e['hp'] = 0
-                e['killer'] = 'sapper'
+                e['shp'] = 0.0
+                e['killer'] = e['tp']
                 e['x'] = max(e['x'], 109.0)
                 td_fx(T, 'boom', e['x'] - 12, e['y'], '自爆！', 0.45, 44.0)
                 td_snd('boom', 0.08)
                 continue
             if not (tkind == 'def' and target.get('invuln', 0.0) > 0):
-                target['hp'] -= e.get('dps', E['dps']) * dt
+                target['hp'] -= e.get('dps', E['dps']) * dt * _dps_mul
             if tkind == 'def':
                 target['flash'] = 0.08
                 if target.get('kind') == 'wall' and target.get('star', 1) >= 2:
@@ -10174,12 +10485,12 @@ def td_update(T, dt):
                     if target.get('ult_buff', 0.0) > 0:
                         rf *= 3.0
                     e['killer'] = 'wall'
-                    e['hp'] -= e.get('dps', E['dps']) * dt * rf
+                    td_enemy_damage(e, e.get('dps', E['dps']) * dt * rf)
                     if target['star'] >= 3:
                         e['slow_t'] = 0.8
                 if target.get('kind') == 'bunker' and target.get('star', 1) >= 5:
                     e['killer'] = 'bunker'
-                    e['hp'] -= e.get('dps', E['dps']) * dt * 0.5
+                    td_enemy_damage(e, e.get('dps', E['dps']) * dt * 0.5)
             if target['hp'] <= 0 and tkind == 'def':
                 T['occ'].pop((target['col'], target['row']), None)
                 T['defs'] = [q for q in T['defs'] if q['id'] != target['id']]
@@ -10200,7 +10511,7 @@ def td_update(T, dt):
                         e['scd'] = float(E['shoot']['cd'])
                         e['fire_t'] = 0.14
                         T.setdefault('ebullets', []).append({'x': e['x'] - 16, 'y': e['y'] - 4, 'row': e['row'], 'vx': -float(E['shoot']['spd']),
-                                                             'dmg': float(E['shoot']['dmg']) * (1.0 + TD_TIER_SPEC * (int(e.get('tier', 1)) - 1)) * td_dung_ranged_mul(T), 't': 0.0})
+                                                             'dmg': float(E['shoot']['dmg']) * (1.0 + TD_TIER_SPEC * (int(e.get('tier', 1)) - 1)) * td_dung_ranged_mul(T) * _dps_mul, 't': 0.0})
                         td_snd('shot', 0.02)
             if E.get('lob'):
                 _lb = E['lob']
@@ -10216,7 +10527,7 @@ def td_update(T, dt):
                         _dst = math.hypot(_tgt['x'] - e['x'], _tgt['y'] - e['y'])
                         T.setdefault('eprojs', []).append({'x0': e['x'] - 12.0, 'y0': e['y'] - 20.0, 'x1': _tgt['x'], 'y1': _tgt['y'],
                                                             't': 0.0, 'dur': clamp(_dst / max(80.0, float(_lb.get('spd', 240.0))), 0.45, 1.2),
-                                                            'arc': 72.0, 'dmg': float(_lb.get('dmg', 34.0)) * (1.0 + TD_TIER_SPEC * (int(e.get('tier', 1)) - 1)) * td_dung_ranged_mul(T),
+                                                            'arc': 72.0, 'dmg': float(_lb.get('dmg', 34.0)) * (1.0 + TD_TIER_SPEC * (int(e.get('tier', 1)) - 1)) * td_dung_ranged_mul(T) * _dps_mul,
                                                             'r': float(_lb.get('r', 54.0))})
                         e['fire_t'] = 0.16
                         td_snd('shot', 0.03)
@@ -10232,9 +10543,12 @@ def td_update(T, dt):
                 sl = min(sl, 0.35)
             if T.get('jam_t', 0.0) > 0:
                 sl *= 0.3 if (td_skin_worn_idx_fast('watch') >= 0) else 0.4
+            _sr = float(E.get('slow_res', 0.0))
+            if _sr > 0.0:
+                sl = 1.0 - (1.0 - sl) * max(0.0, 1.0 - min(1.0, _sr))
             if e.get('slow_t', 0.0) > 0:
                 e['slow_t'] -= dt
-            e['x'] -= E['spd'] * dt * sl * (0.75 if e['tp'] == 'boss' else 1.0) * _w_enemy_spd
+            e['x'] -= E['spd'] * dt * sl * (0.75 if e['tp'] == 'boss' else 1.0) * _w_enemy_spd * _spd_mul
             if e['x'] <= 146:
                 _ct = next((c for c in T.get('carts', []) if c['row'] == e['row'] and c.get('state') == 'idle'), None)
                 if _ct is not None:
@@ -10243,15 +10557,18 @@ def td_update(T, dt):
                     td_snd('drum', 0.15)
                     continue
             if e['x'] <= 108:
-                _bdmg_base = 28 if e['tp'] == 'boss' else (22 if e['tp'] == 'sapper' else 8)
+                _bdmg_base = float(E.get('breach', 28.0 if e['tp'] == 'boss' else (22.0 if E.get('boom') else 8.0)))
                 T['base_hp'] -= _bdmg_base
                 e['hp'] = 0
+                e['shp'] = 0.0
                 td_fx(T, 'boom', 86, e['y'], '', 0.4, 30.0)
                 if T['base_hp'] <= 0:
                     T['base_hp'] = 0
                     T['state'] = 'lose'
                     td_snd('lose', 0.5)
                     return
+    if _sum_new:
+        T['enemies'].extend([q for q in _sum_new if q is not None])
     _dead_defs = [q for q in T['defs'] if q['hp'] <= 0]
     if _dead_defs:
         for _dd in _dead_defs:
@@ -10264,21 +10581,22 @@ def td_update(T, dt):
     for e in T['enemies']:
         if e['hp'] <= 0:
             E = TD_ENEMIES[e['tp']]
+            _is_sp = E.get('special') is not None
             if e['x'] > 108:
                 _kwf = td_world_kill_funds(T.get('world'))
                 if _kwf > 0:
                     td_funds_add(_kwf)
-                if random.random() < (1.0 if e['tp'] == 'boss' else 0.20):
-                    _kf = 120 if e['tp'] == 'boss' else (random.randint(8, 16) + 2 * int(T.get('level', 1)))
+                if random.random() < (1.0 if e['tp'] == 'boss' else (0.65 if _is_sp else 0.20)):
+                    _kf = 120 if e['tp'] == 'boss' else ((50 + 8 * int(E.get('special', 0))) if _is_sp else (random.randint(8, 16) + 2 * int(T.get('level', 1))))
                     td_funds_add(_kf)
                     td_fx(T, 'text', e['x'], e['y'] - 54, '掉经费 +%d！' % _kf, 0.9)
                 td_ensure_prog()
                 kk = e.get('killer')
                 if kk not in TD_CARDS:
                     kk = None
-                _drop = bool(e.get('carry')) or e['tp'] == 'boss' or random.random() < 0.12
+                _drop = bool(e.get('carry')) or e['tp'] == 'boss' or random.random() < (0.45 if _is_sp else 0.12)
                 if _drop and len(T.get('coins', [])) >= max(4, td_energy_max()):
-                    if e.get('carry') or e['tp'] == 'boss':
+                    if e.get('carry') or e['tp'] == 'boss' or _is_sp:
                         T['coins'].pop(0)
                     else:
                         _drop = False
@@ -10286,8 +10604,16 @@ def td_update(T, dt):
                     T.setdefault('coins', []).append({'x': min(TD_W - 40, max(130, e['x'])), 'y': min(TD_FY0 + TD_ROWS * TD_LH - 30, max(TD_FY0 + 30, e['y'])), 't': 0.0, 'life': 14.0,
                                                       'vx': random.uniform(-26, 26), 'vy': random.uniform(-18, 18), 'ph': random.random() * 6.0})
                     td_fx(T, 'text', e['x'], e['y'] - 34, '掉能量石！', 0.8)
+                _spl = E.get('split')
+                if _spl:
+                    for _si in range(int(_spl.get('n', 2))):
+                        _sc = td_enemy_child(T, e, _spl.get('tp', 'grunt'), float(_spl.get('hp', 0.45)), -14.0 - _si * 16.0)
+                        if _sc is not None:
+                            _split_new.append(_sc)
             continue
         alive.append(e)
+    if _split_new:
+        alive.extend([q for q in _split_new if q is not None])
     T['enemies'] = alive
     T['soldiers'] = [sd for sd in T['soldiers'] if sd['hp'] > 0]
     if not T['spawns'] and not T['enemies']:
@@ -10308,7 +10634,11 @@ def td_update(T, dt):
             pass
 
 
-TD_ETYPE = {'grunt': 'rifle', 'runner': 'smg', 'shield': 'dao', 'art': 'mortar', 'gunner': 'mg', 'medic': 'rifle', 'sapper': 'smg', 'bomber': 'mortar', 'boss': 'mg'}
+TD_ETYPE = {k: v.get('et', 'rifle') for k, v in TD_ENEMIES.items()}
+
+
+def td_et_of(tp):
+    return TD_ETYPE.get(tp, 'rifle')
 TD_DTYPE = {'mg': 'mg', 'mortar': 'mortar', 'barracks': 'rifle', 'watch': 'sniper', 'hospital': 'rifle', 'missile': 'warship'}
 
 
@@ -10697,10 +11027,10 @@ def td_draw_skin_def(cv, kind, x, y, flash=False, idx=None, scale=1.0):
         cv.create_oval(x + 18 * _rf, y - 32 * _rf, x + 36 * _rf, y - 14 * _rf, fill='#10202c', outline=_ring, width=2)
         cv.create_text(x + 27 * _rf, y - 23 * _rf, text=('Ⅱ' if _idx == 1 else 'Ⅲ'), fill=_ring, font=('Microsoft YaHei', 8, 'bold'))
 
-def td_draw_soldier(cv, x, y, tp, side, scale=1.9, facing=1, flash=False):
+def td_draw_soldier(cv, x, y, tp, side, scale=1.9, facing=1, flash=False, tint=None):
     pts0 = SHAPES.get(tp, SHAPES['rifle'])
-    col = '#fff3c4' if flash else ('#69a6ff' if side == 'P' else '#ff7261')
-    out = '#1d4176' if side == 'P' else '#7a2418'
+    col = '#fff3c4' if flash else (tint if tint else ('#69a6ff' if side == 'P' else '#ff7261'))
+    out = '#1d4176' if side == 'P' else ('#2a1410' if tint else '#7a2418')
     pts = []
     for px, py in pts0:
         py *= 0.78
@@ -10984,6 +11314,8 @@ def td_save_battle(T):
                    'td_world_rewards': [int(x) for x in (G.get('td_world_rewards') or [0] * TD_WORLDS)][:TD_WORLDS],
                    'td_world_prog_hard': [int(x) for x in (G.get('td_world_prog_hard') or [0] * TD_WORLDS)][:TD_WORLDS],
                    'td_world_rewards_hard': [int(x) for x in (G.get('td_world_rewards_hard') or [0] * TD_WORLDS)][:TD_WORLDS],
+                   'td_world_prog_expert': [int(x) for x in (G.get('td_world_prog_expert') or [0] * TD_WORLDS)][:TD_WORLDS],
+                   'td_world_rewards_expert': [int(x) for x in (G.get('td_world_rewards_expert') or [0] * TD_WORLDS)][:TD_WORLDS],
                    'td_diff': int(G.get('td_diff', 0) or 0),
                    'td_dung_prog': [int(x) for x in (G.get('td_dung_prog') or [0] * len(TD_DUNGEONS))][:len(TD_DUNGEONS)],
                    'td_main_world': int(G.get('td_world', 0) or 0),
@@ -11056,6 +11388,17 @@ def td_load_battle(T):
             G['td_world_prog'] = _wpm
         _wrl = pr.get('td_world_rewards')
         G['td_world_rewards'] = [1 if (isinstance(_wrl, list) and _wi < len(_wrl) and int(_wrl[_wi] or 0)) else 0 for _wi in range(TD_WORLDS)]
+        _wple = pr.get('td_world_prog_expert')
+        _wpe2 = []
+        for _wi in range(TD_WORLDS):
+            try:
+                _wv = int(_wple[_wi] or 0) if isinstance(_wple, list) and _wi < len(_wple) else 0
+            except Exception:
+                _wv = 0
+            _wpe2.append(max(0, min(td_max_level(2), _wv)))
+        G['td_world_prog_expert'] = _wpe2
+        _wrle = pr.get('td_world_rewards_expert')
+        G['td_world_rewards_expert'] = [1 if (isinstance(_wrle, list) and _wi < len(_wrle) and int(_wrle[_wi] or 0)) else 0 for _wi in range(TD_WORLDS)]
         _wplh = pr.get('td_world_prog_hard')
         _wph = []
         for _wi in range(TD_WORLDS):
@@ -11067,7 +11410,10 @@ def td_load_battle(T):
         G['td_world_prog_hard'] = _wph
         _wrhl = pr.get('td_world_rewards_hard')
         G['td_world_rewards_hard'] = [1 if (isinstance(_wrhl, list) and _wi < len(_wrhl) and int(_wrhl[_wi] or 0)) else 0 for _wi in range(TD_WORLDS)]
-        G['td_diff'] = 1 if int(pr.get('td_diff', 0) or 0) else 0
+        try:
+            G['td_diff'] = max(0, min(2, int(pr.get('td_diff', 0) or 0)))
+        except Exception:
+            G['td_diff'] = 0
         _dpl = pr.get('td_dung_prog')
         G['td_dung_prog'] = [max(0, min(TD_DUNG_STAGES, int(_dpl[_di] or 0))) if isinstance(_dpl, list) and _di < len(_dpl) else 0 for _di in range(len(TD_DUNGEONS))]
         _wld = td_world_clamp(pl.get('world', pr.get('td_world', 0)))
@@ -11096,7 +11442,7 @@ def td_load_battle(T):
                     _dk2.append(_k)
             G['td_deck'] = _dk2 or TD_CARDS[:TD_DECK_BASE]
         td_ensure_prog()
-        lvl = max(1, min(TD_LEVELS, int(pl.get('level', 1))))
+        lvl = max(1, min(td_max_level(), int(pl.get('level', 1))))
         _wld = td_world_clamp(pl.get('world', G.get('td_world', 0)))
         _bmode = 'dungeon' if pl.get('mode') == 'dungeon' else 'main'
         if _bmode == 'dungeon':
@@ -11333,35 +11679,55 @@ def td_draw_game(T):
     # enemies
     for e in T['enemies']:
         E = TD_ENEMIES[e['tp']]
+        _is_sp = E.get('special') is not None
         yy = e['y'] + math.sin(e['bob']) * 2.2
-        sc = 2.1 if e['tp'] != 'boss' else 3.6
+        sc = float(E.get('scale', 3.6 if e['tp'] == 'boss' else 2.1))
+        _shp_max = float(e.get('shp_max', 0.0) or 0.0)
+        _shp_now = max(0.0, float(e.get('shp', 0.0) or 0.0))
+        if E.get('aura'):
+            _ar = 26.0 + math.sin(T.get('t', 0.0) * 4.0 + e.get('bob', 0.0)) * 3.0
+            cv.create_oval(e['x'] - _ar, yy - _ar, e['x'] + _ar, yy + _ar, outline='#ffd27a', width=2, dash=(4, 3))
+        if _is_sp:
+            cv.create_oval(e['x'] - 32, yy - 32, e['x'] + 32, yy + 32, outline='#c9a2ff', width=2, dash=(2, 4))
+        if _shp_now > 0.5:
+            _sr = 18 + sc * 5.2
+            cv.create_oval(e['x'] - _sr, yy - _sr, e['x'] + _sr, yy + _sr, outline='#5fe8ff', width=2, dash=(5, 3))
         if e.get('carry'):
             _gr = (27 if e['tp'] != 'boss' else 42) + math.sin(T.get('t', 0.0) * 6.0 + e.get('bob', 0.0)) * 3.0
             cv.create_oval(e['x'] - _gr, yy - _gr, e['x'] + _gr, yy + _gr, fill='', outline='#ffd35a', width=3)
             cv.create_oval(e['x'] - _gr + 6, yy - _gr + 6, e['x'] + _gr - 6, yy + _gr - 6, fill='', outline='#fff2b8', width=1)
             cv.create_oval(e['x'] + 10, yy - _gr + 2, e['x'] + 28, yy - _gr + 20, fill='#d99a1f', outline='#fff2b8', width=2)
             cv.create_text(e['x'] + 19, yy - _gr + 11, text='能', fill='#fff8e0', font=('Microsoft YaHei', 8, 'bold'))
-        if e['tp'] == 'medic':
-            _hp = 0.5 + 0.5 * math.sin(T.get('t', 0.0) * 5.0 + e.get('bob', 0.0))
+        if E.get('heal'):
             cv.create_oval(e['x'] - 25, yy - 25, e['x'] + 25, yy + 25, outline=('#6fe0a0' if e.get('heal_t', 0.0) <= 0 else '#c8ffd8'), width=2, dash=(4, 3))
             cv.create_line(e['x'] - 5, yy - 33, e['x'] + 5, yy - 33, fill='#6fe0a0', width=3)
             cv.create_line(e['x'], yy - 38, e['x'], yy - 28, fill='#6fe0a0', width=3)
         if e.get('heal_t', 0.0) > 0:
             cv.create_text(e['x'], yy - 46, text='+', fill='#8fe3a0', font=('Microsoft YaHei', 13, 'bold'))
-        if e['tp'] == 'sapper':
+        if E.get('boom'):
             _bl = '#ff5a3a' if int(T.get('t', 0.0) * 12) % 2 == 0 else '#ffe27a'
             cv.create_oval(e['x'] - 5, yy + 10, e['x'] + 5, yy + 20, fill=_bl, outline='#7a2a12')
         if e.get('fire_t', 0.0) > 0:
             cv.create_line(e['x'] - 18, yy - 4, e['x'] - 40, yy - 4, fill='#fff2b8', width=3, capstyle='round')
             cv.create_line(e['x'] - 16, yy - 9, e['x'] - 32, yy - 9, fill='#ffb24c', width=2, capstyle='round')
             cv.create_oval(e['x'] - 46, yy - 9, e['x'] - 38, yy - 1, fill='#ffd35a', outline='#ff6a24')
-        td_draw_soldier(cv, e['x'], yy, TD_ETYPE.get(e['tp'], 'rifle'), 'E', sc, -1, e.get('hit', 0.0) > 0)
-        rr = 16 if e['tp'] != 'boss' else 32
-        cv.create_line(e['x'] - rr, yy - rr - 6, e['x'] + rr, yy - rr - 6, fill='#0b0f12', width=3)
-        cv.create_line(e['x'] - rr, yy - rr - 6, e['x'] - rr + 2 * rr * max(0.0, e['hp'] / e['maxhp']), yy - rr - 6, fill='#ff6a55', width=3)
+        td_draw_soldier(cv, e['x'], yy, td_et_of(e['tp']), 'E', sc, -1, e.get('hit', 0.0) > 0, tint=E.get('col'))
+        rr = 32 if e['tp'] == 'boss' else (22 if _is_sp else 16)
+        _hpf = max(0.0, min(1.0, e['hp'] / max(1.0, e['maxhp'])))
+        cv.create_line(e['x'] - rr, yy - rr - 6, e['x'] + rr, yy - rr - 6, fill='#0b0f12', width=5)
+        cv.create_line(e['x'] - rr, yy - rr - 6, e['x'] - rr + 2 * rr * _hpf, yy - rr - 6, fill=('#ff6a55' if _hpf > 0.35 else '#ffd35a'), width=3)
+        if _shp_max > 0.0:
+            _sf = max(0.0, min(1.0, _shp_now / _shp_max))
+            cv.create_line(e['x'] - rr, yy - rr - 13, e['x'] + rr, yy - rr - 13, fill='#0b1a22', width=5)
+            if _sf > 0.0:
+                cv.create_line(e['x'] - rr, yy - rr - 13, e['x'] - rr + 2 * rr * _sf, yy - rr - 13, fill='#5fe8ff', width=3)
+            if e.get('sh_break', 0.0) > 0:
+                cv.create_text(e['x'], yy - rr - 27, text='破盾！', fill='#8ff2ff', font=('Microsoft YaHei', 8, 'bold'))
         _tr = int(e.get('tier', 1))
         if _tr > 1 or e['tp'] == 'boss':
-            cv.create_text(e['x'], yy - rr - 18, text='%d阶' % _tr, fill=td_tier_col(_tr), font=('Microsoft YaHei', 8, 'bold'))
+            cv.create_text(e['x'] + rr, yy - rr - 23, text='%d阶' % _tr, fill=td_tier_col(_tr), font=('Microsoft YaHei', 8, 'bold'))
+        if _is_sp:
+            cv.create_text(e['x'], yy + rr + 10, text='特殊', fill='#e0c8ff', font=('Microsoft YaHei', 8, 'bold'))
     # shots & fx
     for p in T['projs']:
         pr = min(1.0, max(0.0, p['t'] / max(0.01, p['dur'])))
@@ -11602,9 +11968,10 @@ def td_draw_game(T):
             cv.create_text(1132, 112, text=_dD['rule_desc'], fill='#cfe4ff', font=('Microsoft YaHei', 8), width=188)
         else:
             _di = td_diff_idx(T.get('diff', G.get('td_diff', 0)))
-            cv.create_text(1132, 62, text='主线难度：%s（%s）' % (TD_DIFFS[_di]['name'], TD_DIFFS[_di]['tier_text']), fill=('#ffb066' if _di == 1 else '#9be37a'), font=('Microsoft YaHei', 8, 'bold'))
+            _dcol = '#ffb066' if _di == 1 else ('#d9a2ff' if _di == 2 else '#9be37a')
+            cv.create_text(1132, 62, text='主线难度：%s（%s）' % (TD_DIFFS[_di]['name'], TD_DIFFS[_di]['tier_text']), fill=_dcol, font=('Microsoft YaHei', 8, 'bold'))
             cv.create_text(1132, 86, text=_rule['name'], fill='#ffe27a', font=('Microsoft YaHei', 10, 'bold'))
-            cv.create_text(1132, 112, text=_rule['desc'], fill='#cfe4ff', font=('Microsoft YaHei', 8), width=188)
+            cv.create_text(1132, 112, text='%s · 特殊敌：%s' % (_rule['desc'], TD_ENEMIES[td_world_special(_wd)]['name']), fill='#cfe4ff', font=('Microsoft YaHei', 8), width=188)
     if T.get('drag_energy') and T.get('drag_xy'):
         _gx, _gy = T['drag_xy']
         cv.create_oval(_gx - 18, _gy - 18, _gx + 18, _gy + 18, fill='#b07a1f', outline='#fff2b8', width=3)
@@ -11653,7 +12020,7 @@ def td_draw_game(T):
             _wline = '副本·%s 第%d/%d层 · %d/%d波 · 耐久%d · 经费+%d' % (TD_DUNGEONS[_dgw]['name'], _dsw, TD_DUNG_STAGES, T['wave'], T.get('maxwave', 10), int(max(0, T['base_hp'])), int(T.get('win_funds', 500)))
         else:
             _diw = td_diff_idx(T.get('diff', G.get('td_diff', 0)))
-            _wline = '%s·%s 第%d/%d关 · %d/%d波 · 耐久%d · 经费+%d' % (TD_DIFFS[_diw]['name'], _wdef['name'], T.get('level', 1), TD_LEVELS, T['wave'], T.get('maxwave', 10), int(max(0, T['base_hp'])), int(T.get('win_funds', 500)))
+            _wline = '%s·%s 第%d/%d关 · %d/%d波 · 耐久%d · 经费+%d' % (TD_DIFFS[_diw]['name'], _wdef['name'], T.get('level', 1), td_max_level(_diw), T['wave'], T.get('maxwave', 10), int(max(0, T['base_hp'])), int(T.get('win_funds', 500)))
         cv.create_rectangle(286, 148, 954, 624, fill='#0b1219', outline='#ffe2a0', width=2)
         cv.create_text(620, 180, text='防线守住了！胜利！', fill='#ffe6a8', font=('Microsoft YaHei', 24, 'bold'))
         cv.create_text(620, 207, text=_wline, fill='#ffe6a8', font=('Microsoft YaHei', 11, 'bold'))
@@ -11699,7 +12066,8 @@ def td_draw_game(T):
                 _next_lbl = ('下一层 ▶' if _dsw < TD_DUNG_STAGES else ('下一副本 ▶' if _dgw < len(TD_DUNGEONS) - 1 else '副本全通'))
                 _right_lbl = '返回副本'
             else:
-                _can_next = T.get('level', 1) < TD_LEVELS
+                _diw2 = td_diff_idx(T.get('diff', G.get('td_diff', 0)))
+                _can_next = T.get('level', 1) < td_max_level(_diw2)
                 _next_world = (not _can_next) and _wd < TD_WORLDS - 1
                 _next_lbl = '下一关 ▶' if _can_next else ('下一时空 ▶' if _next_world else '全部通关')
                 _right_lbl = '返回主页'
@@ -11874,17 +12242,25 @@ def td_draw_deck(T):
         _didx = td_diff_idx(T.get('diff', G.get('td_diff', 0)))
         mw_now = td_world_maxwave(lv_now)
         ens = td_level_enemy_types(lv_now, wd_now)
-        _ehdr = '本关敌人 · %s·%s %d/%d（%d波 %s）' % (TD_DIFFS[_didx]['name'], td_world_short(wd_now), lv_now, TD_LEVELS, mw_now, TD_DIFFS[_didx]['tier_text'])
-    cv.create_rectangle(22, 122, 1218, 165, fill='#12263a', outline='#3a6a8a', width=1)
-    cv.create_text(36, 143, anchor='w', text=_ehdr, fill='#ffe27a', font=('Microsoft YaHei', 9, 'bold'))
+        _didx = td_diff_idx(T.get('diff', G.get('td_diff', 0)))
+        mw_now = td_world_maxwave(lv_now)
+        ens = td_level_enemy_types(lv_now, wd_now)
+        _spn = TD_ENEMIES[td_world_special(wd_now)]['name']
+        _ehdr = '本关敌军 · %s·%s %d/%d（%d波 %s）· 特殊敌军：%s' % (TD_DIFFS[_didx]['name'], td_world_short(wd_now), lv_now, td_max_level(_didx), mw_now, TD_DIFFS[_didx]['tier_text'], _spn)
+    cv.create_rectangle(22, 122, 1218, 168, fill='#12263a', outline='#3a6a8a', width=1)
+    cv.create_text(36, 131, anchor='w', text=_ehdr, fill='#ffe27a', font=('Microsoft YaHei', 8, 'bold'))
     _n = max(1, len(ens))
-    _step = min(96, max(74, int(790 / _n)))
+    _cols = (_n + 1) // 2 if _n > 7 else _n
+    _rowsn = 2 if _n > 7 else 1
+    _awn = 800.0
+    _step = min(112.0, _awn / max(1, _cols))
     for ei, et in enumerate(ens):
         E = TD_ENEMIES[et]
-        ex = 345 + ei * _step
-        td_draw_soldier(cv, ex, 145, TD_ETYPE.get(et, 'rifle'), 'E', 1.05, -1, False)
-        cv.create_text(ex + 22, 143, anchor='w', text=E['name'], fill=('#ff8a8a' if et == 'boss' else '#e8f2ff'), font=('Microsoft YaHei', 9, 'bold'))
-    cv.create_text(1210, 143, anchor='e', text='共 %d 类敌军' % len(ens), fill='#9fc8e8', font=('Microsoft YaHei', 8, 'bold'))
+        ex = 336 + (ei % _cols) * _step
+        ey = (147 if _rowsn == 1 else (144 + (ei // _cols) * 16))
+        td_draw_soldier(cv, ex, ey, td_et_of(et), 'E', 0.82, -1, False, tint=E.get('col'))
+        cv.create_text(ex + 12, ey - 1, anchor='w', text=E['name'], fill=('#8fe8ff' if E.get('special') is not None else ('#ff8a8a' if et == 'boss' else '#e8f2ff')), font=('Microsoft YaHei', 7, 'bold'))
+    cv.create_text(1210, 131, anchor='e', text='共 %d 类' % len(ens), fill='#9fc8e8', font=('Microsoft YaHei', 8, 'bold'))
     cv.create_rectangle(0, 592, TD_W, TD_H, fill='#16301f', outline='')
     _names = ' / '.join(TD_DEFS[k]['name'] for k in dk)
     cv.create_text(620, 612, text='当前卡组 %d / %d：%s' % (len(dk), dmx, _names), fill='#ffe2a0', font=('Microsoft YaHei', 11, 'bold'))
@@ -12035,8 +12411,9 @@ def td_draw_home(T):
     _wdef = TD_WORLD_DEFS[_wd]
     _di = td_diff_idx()
     _dinfo = TD_DIFFS[_di]
+    _mx = td_max_level(_di)
     _cl = td_world_prog_raw(_di)[_wd]
-    _unl = min(TD_LEVELS, _cl + 1)
+    _unl = min(_mx, _cl + 1)
     _rkind = _wdef['reward']
     _rname = TD_DEFS[_rkind]['name']
     _rcol = TD_RARITY_COL.get(TD_RARITY.get(_rkind, 1), '#ffd35a')
@@ -12057,39 +12434,39 @@ def td_draw_home(T):
                 cv.create_rectangle(c * 108, y0, c * 108 + 108, y0 + 96, fill=col[1], outline='')
     cv.create_text(620, 82, text='塔 防 防 线', fill='#ffe27a', font=('Microsoft YaHei', 54, 'bold'))
     cv.create_text(620, 142, text='烽火江山 · PVZ式升阶塔防', fill='#cfe4ff', font=('Microsoft YaHei', 17, 'bold'))
-    cv.create_text(620, 174, text='%d 种防御卡 · 10 时空 × 25 关（简单/困难）· 副本挑战 · 设施产出军费 · 图鉴升阶' % len(TD_CARDS), fill='#9fc3f0', font=('Microsoft YaHei', 11))
+    cv.create_text(620, 174, text='%d 种防御卡 · 10 时空 × 25 关（简单/困难/专家）· 副本挑战 · 设施产出军费 · 图鉴升阶' % len(TD_CARDS), fill='#9fc3f0', font=('Microsoft YaHei', 11))
     cv.create_rectangle(236, 202, 446, 250, fill='#1f3348', outline='#5b7b99', width=2)
     cv.create_text(341, 226, text='◀ 上一时空', fill='#ffe2a0', font=('Microsoft YaHei', 13, 'bold'))
     cv.create_text(620, 217, text='第 %d / %d 时空 · %s' % (_wd + 1, TD_WORLDS, _wdef['name']), fill='#ffffff', font=('Microsoft YaHei', 18, 'bold'))
-    cv.create_text(620, 239, text='%s · %s' % (_wdef['sub'], _wdef['desc']), fill='#b8d4ee', font=('Microsoft YaHei', 8, 'bold'))
+    cv.create_text(620, 239, text='%s · %s · 特殊敌军：%s' % (_wdef['sub'], _wdef['desc'], TD_ENEMIES[td_world_special(_wd)]['name']), fill='#b8d4ee', font=('Microsoft YaHei', 8, 'bold'))
     cv.create_rectangle(794, 202, 1004, 250, fill='#1f3348', outline='#5b7b99', width=2)
     cv.create_text(899, 226, text='下一时空 ▶', fill='#ffe2a0', font=('Microsoft YaHei', 13, 'bold'))
     cv.create_rectangle(340, 257, 900, 292, fill='#10202e', outline=_rcol, width=1)
-    _diffword = '困难' if _di == 1 else '时空'
+    _diffword = td_diff_word(_di)
     if _rgot:
         cv.create_text(620, 268, text='第12关%s奖励：%s（已领取）' % (_diffword, _rname), fill='#8fe37a', font=('Microsoft YaHei', 8, 'bold'))
     else:
-        cv.create_text(620, 268, text='第12关%s奖励：%s（未领取 · 已通关 %d/%d）' % (_diffword, _rname, _cl, TD_WORLD_LEVELS), fill=_rcol, font=('Microsoft YaHei', 8, 'bold'))
+        cv.create_text(620, 268, text='第12关%s奖励：%s（未领取 · 已通关 %d/%d）' % (_diffword, _rname, _cl, _mx), fill=_rcol, font=('Microsoft YaHei', 8, 'bold'))
     _rule = td_world_rule(_wd)
     cv.create_text(620, 283, text='时空特性：%s · %s' % (_rule['name'], _rule['desc']), fill='#ffe6a8', font=('Microsoft YaHei', 8, 'bold'))
     cv.create_text(372, 325, anchor='e', text='主线难度', fill='#cfe4ff', font=('Microsoft YaHei', 9, 'bold'))
-    for _dii in (0, 1):
-        _dx0, _dx1 = ((390, 600) if _dii == 0 else (620, 830))
+    for _dii in (0, 1, 2):
+        _dx0, _dx1 = ((390, 580) if _dii == 0 else ((595, 785) if _dii == 1 else (800, 990)))
         _dact = (_dii == _di)
-        _dfill = ('#2f6a3c' if _dii == 0 else '#7a3024') if _dact else '#152536'
-        _dout = ('#9be37a' if _dii == 0 else '#ffb066') if _dact else '#3a5270'
+        _dfill = ('#2f6a3c' if _dii == 0 else ('#7a3024' if _dii == 1 else '#4a2b70')) if _dact else '#152536'
+        _dout = ('#9be37a' if _dii == 0 else ('#ffb066' if _dii == 1 else '#d9a2ff')) if _dact else '#3a5270'
         cv.create_rectangle(_dx0, 306, _dx1, 344, fill=_dfill, outline=_dout, width=(3 if _dact else 2))
-        cv.create_text((_dx0 + _dx1) / 2, 325, text=('简单 · 敌军1阶' if _dii == 0 else '困难 · 敌军2-4阶'), fill=('#ffffff' if _dact else '#9fc3f0'), font=('Microsoft YaHei', 11, 'bold'))
+        cv.create_text((_dx0 + _dx1) / 2, 325, text=('简单 · 敌军1阶' if _dii == 0 else ('困难 · 敌军2-4阶' if _dii == 1 else '专家 · 敌军6-8阶')), fill=('#ffffff' if _dact else '#9fc3f0'), font=('Microsoft YaHei', 10, 'bold'))
     # showcase soldiers standing on lawn
     demo = [('mg', 0.2), ('mortar', 0.5), ('sniper', 0.8), ('rifle', 1.1), ('dao', 1.4), ('warship', 1.7), ('mg', 2.0)]
     for i, (tp, ph) in enumerate(demo):
         yy = 470 + math.sin(T['t'] * 2.0 + ph) * 5
         td_draw_soldier(cv, 180 + i * 150, yy, tp, 'P' if i % 2 == 0 else 'E', 3.0, 1 if i % 2 == 0 else -1, False)
-    _sel = max(1, min(int(T.get('sel_level', _unl)), _unl, TD_LEVELS))
+    _sel = max(1, min(int(T.get('sel_level', _unl)), _unl, _mx))
     T['sel_level'] = _sel
     cv.create_rectangle(458, 506, 510, 548, fill='#1f3348', outline='#5b7b99')
     cv.create_text(484, 527, text='◀', fill='#ffe2a0', font=('Microsoft YaHei', 16, 'bold'))
-    cv.create_text(620, 527, text='第 %d 关 / 共 %d 关' % (_sel, TD_LEVELS), fill='#ffffff', font=('Microsoft YaHei', 17, 'bold'))
+    cv.create_text(620, 527, text='第 %d 关 / 共 %d 关' % (_sel, _mx), fill='#ffffff', font=('Microsoft YaHei', 17, 'bold'))
     cv.create_rectangle(730, 506, 782, 548, fill='#1f3348', outline='#5b7b99')
     cv.create_text(756, 527, text='▶', fill='#ffe2a0', font=('Microsoft YaHei', 16, 'bold'))
     cv.create_rectangle(430, 560, 810, 636, fill='#2f8a52', outline='#9be37a', width=4)
@@ -12114,10 +12491,10 @@ def td_draw_home(T):
     cv.create_rectangle(1120, 16, 1224, 52, fill='#7a4a1a', outline='#ffd35a', width=2)
     cv.create_text(1172, 34, text='合 成', fill='#fff2d0', font=('Microsoft YaHei', 11, 'bold'))
     tot = sum(td_level(k) for k in TD_CARDS)
-    cv.create_text(620, 730, text='%s %s 已通关 %d/%d 关 · 开局军费 %d（基础 %d/%d）· 碎片总数 %d · 永久升阶总星数 %d/%d' % (_dinfo['name'], _wdef['name'], _cl, TD_WORLD_LEVELS, td_start_gold() + td_world_gold_bonus(_wd), td_start_gold(), TD_START_GOLD_CAP, td_shard_total(), tot, len(TD_CARDS) * TD_MAXSTAR), fill='#c9a25a', font=('Microsoft YaHei', 9, 'bold'))
+    cv.create_text(620, 730, text='%s %s 已通关 %d/%d 关 · 开局军费 %d（基础 %d/%d）· 碎片总数 %d · 永久升阶总星数 %d/%d' % (_dinfo['name'], _wdef['name'], _cl, _mx, td_start_gold() + td_world_gold_bonus(_wd), td_start_gold(), TD_START_GOLD_CAP, td_shard_total(), tot, len(TD_CARDS) * TD_MAXSTAR), fill='#c9a25a', font=('Microsoft YaHei', 9, 'bold'))
     if T.get('home_msg'):
         cv.create_text(620, 748, text=T['home_msg'], fill='#ffd884', font=('Microsoft YaHei', 9, 'bold'))
-    cv.create_text(620, 764, text='10 时空 × 25 关（简单/困难）· 每时空第12关奖励防御设施 · 4 副本 × 3 层 · 通关宝箱10连抽 · 主页合成三合一 · 升阶（★1:10 ★2:30 ★3:50 ★4:80 ★5:100）', fill='#8fd0a0', font=('Microsoft YaHei', 8))
+    cv.create_text(620, 764, text='10 时空 × 25 关（简单/困难）+ 专家 12 关（6-8阶狂暴）· 每时空第12关奖励防御设施 · 4 副本 × 3 层 · 通关宝箱10连抽 · 主页合成三合一', fill='#8fd0a0', font=('Microsoft YaHei', 8))
 
 
 def td_draw_gacha(T):
@@ -13189,32 +13566,43 @@ def td_draw_codex(T):
             cy = 92 + (i // 4) * 334 - _sc
             if cy + 310 < 86 or cy > 714:
                 continue
-            cv.create_rectangle(cx, cy, cx + 286, cy + 310, fill='#16232f', outline='#3a5270', width=2)
-            cv.create_rectangle(cx, cy, cx + 286, cy + 34, fill='#3a2226', outline='')
-            cv.create_text(cx + 12, cy + 17, anchor='w', text=E['name'], fill='#ffb3a8', font=('Microsoft YaHei', 14, 'bold'))
-            cv.create_text(cx + 276, cy + 17, anchor='e', text={'grunt': '近战', 'runner': '突进', 'shield': '重甲', 'art': '炮击', 'gunner': '远程射击', 'medic': '治疗', 'sapper': '自爆', 'bomber': '范围炮击', 'boss': '首领'}.get(et, '敌军'), fill='#c98f86', font=('Microsoft YaHei', 9, 'bold'))
+            _spc = E.get('special') is not None
+            cv.create_rectangle(cx, cy, cx + 286, cy + 310, fill='#16232f', outline=('#c9a2ff' if _spc else '#3a5270'), width=(3 if _spc else 2))
+            cv.create_rectangle(cx, cy, cx + 286, cy + 34, fill=('#3b2c52' if _spc else '#3a2226'), outline='')
+            cv.create_text(cx + 12, cy + 17, anchor='w', text=E['name'], fill=('#f0dcff' if _spc else '#ffb3a8'), font=('Microsoft YaHei', 13, 'bold'))
+            cv.create_text(cx + 276, cy + 17, anchor='e', text=td_enemy_tag(et), fill=('#d9b0ff' if _spc else '#c98f86'), font=('Microsoft YaHei', 9, 'bold'))
             cv.create_rectangle(cx + 18, cy + 44, cx + 268, cy + 166, fill='#1c3327', outline='#2f5a40')
-            _sc_draw = 3.0 if et != 'boss' else 4.0
-            _sx, _sy = cx + 143, cy + 108
-            if et == 'medic':
+            _sc_draw = float(E.get('scale', 4.0 if et == 'boss' else 3.0))
+            _sc_draw = min(4.2, max(2.0, _sc_draw))
+            _sx, _sy = cx + 143, cy + 104
+            if E.get('heal'):
                 cv.create_oval(_sx - 42, _sy - 36, _sx + 42, _sy + 42, outline='#6fe0a0', width=2, dash=(4, 3))
                 cv.create_line(_sx, _sy - 28, _sx, _sy - 16, fill='#8fe3a0', width=3)
                 cv.create_line(_sx - 6, _sy - 22, _sx + 6, _sy - 22, fill='#8fe3a0', width=3)
-            if et == 'gunner':
+            if E.get('shoot'):
                 cv.create_line(_sx - 26, _sy - 4, _sx - 58, _sy - 4, fill='#ff9a5a', width=3, capstyle='round')
                 cv.create_oval(_sx - 64, _sy - 8, _sx - 56, _sy, fill='#ffe27a', outline='#ff6a24')
-            if et == 'sapper':
+            if E.get('boom'):
                 cv.create_oval(_sx - 16, _sy + 14, _sx + 16, _sy + 38, outline='#ff8a3c', width=2, dash=(3, 2))
                 cv.create_text(_sx + 24, _sy + 22, text='!', fill='#ff8a3c', font=('Microsoft YaHei', 13, 'bold'))
-            if et == 'bomber':
+            if E.get('lob'):
                 cv.create_oval(_sx - 72, _sy + 10, _sx - 36, _sy + 46, outline='#ffb066', width=2, dash=(4, 3))
                 cv.create_text(_sx - 54, _sy + 28, text='爆', fill='#ffb066', font=('Microsoft YaHei', 10, 'bold'))
-            td_draw_soldier(cv, _sx, _sy, TD_ETYPE.get(et, 'rifle'), 'E', _sc_draw, -1, False)
-            cv.create_text(cx + 14, cy + 184, anchor='w', text='血量 %.0f  ·  速度 %.0f  ·  攻击 %.0f' % (E['hp'], E['spd'], E['dps']), fill='#ffd6cf', font=('Microsoft YaHei', 9, 'bold'))
-            cv.create_text(cx + 14, cy + 205, anchor='w', text='每波血量 +13%%  ·  击倒概率掉经费', fill='#f4c64c', font=('Microsoft YaHei', 8))
-            cv.create_text(cx + 14, cy + 228, anchor='nw', text=TD_ENEMY_DESC.get(et, ''), fill='#bfe4ff', font=('Microsoft YaHei', 8), width=256, justify='left')
+            if E.get('aura'):
+                cv.create_oval(_sx - 46, _sy - 36, _sx + 46, _sy + 40, outline='#ffd27a', width=2, dash=(4, 3))
+            if E.get('rage'):
+                cv.create_text(_sx + 52, _sy - 30, text='怒', fill='#ff7a5a', font=('Microsoft YaHei', 10, 'bold'))
+            if _spc:
+                cv.create_oval(_sx - 52, _sy - 40, _sx + 52, _sy + 46, outline='#c9a2ff', width=2, dash=(2, 4))
+            td_draw_soldier(cv, _sx, _sy, td_et_of(et), 'E', _sc_draw, -1, False, tint=E.get('col'))
+            _st = '血量 %.0f  ·  速度 %.0f  ·  攻击 %.0f' % (E['hp'], E['spd'], E['dps'])
+            if E.get('shield'):
+                _st += '  ·  护盾%d%%' % int(round(float(E['shield']) * 100))
+            cv.create_text(cx + 14, cy + 182, anchor='w', text=_st, fill='#ffd6cf', font=('Microsoft YaHei', 8, 'bold'))
+            cv.create_text(cx + 14, cy + 201, anchor='w', text='每波血量 +13%%  ·  击倒概率掉经费%s' % ('  ·  第12关奖励' if False else ''), fill='#f4c64c', font=('Microsoft YaHei', 8))
+            cv.create_text(cx + 14, cy + 220, anchor='nw', text=TD_ENEMY_DESC.get(et, ''), fill='#bfe4ff', font=('Microsoft YaHei', 8), width=256, justify='left')
         cv.create_rectangle(0, 714, TD_W, TD_H, fill='#101822', outline='')
-        cv.create_text(620, 735, text='上下滑动浏览 · 共 %d 种敌军 · 机枪手会射子弹，医疗兵会治疗，爆破兵会自爆，掷弹兵会抛射范围榴弹' % len(evs), fill='#ffb3a8', font=('Microsoft YaHei', 10, 'bold'))
+        cv.create_text(620, 735, text='上下滑动浏览 · 共 %d 种敌军（含 10 种时空特殊敌军）· 射击/治疗/自爆/光环/暴怒/分裂/护盾各有应对' % len(evs), fill='#ffb3a8', font=('Microsoft YaHei', 10, 'bold'))
         td_draw_scrollbar(cv, _ms, _sc, 86, 714)
     cv.create_rectangle(0, 0, TD_W, 84, fill='#101822', outline='')
     cv.create_rectangle(0, 0, TD_W, 74, fill='#0b1219', outline='')
@@ -13284,7 +13672,7 @@ def td_click(T, x, y):
     if scr == 'home':
         td_ensure_prog()
         _wsel = td_world_clamp(G.get('td_world', 0))
-        if 390 <= x <= 600 and 306 <= y <= 344:
+        if 390 <= x <= 580 and 306 <= y <= 344:
             if td_diff_idx() != 0:
                 G['td_diff'] = 0
                 td_ensure_prog()
@@ -13293,12 +13681,21 @@ def td_click(T, x, y):
             T['last'] = time.time()
             td_draw_home(T)
             return
-        if 620 <= x <= 830 and 306 <= y <= 344:
+        if 595 <= x <= 785 and 306 <= y <= 344:
             if td_diff_idx() != 1:
                 G['td_diff'] = 1
                 td_ensure_prog()
                 T['sel_level'] = td_world_unlocked(_wsel)
                 T['home_msg'] = '主线难度已切换：困难（敌军 2-4 阶大幅加强）'
+            T['last'] = time.time()
+            td_draw_home(T)
+            return
+        if 800 <= x <= 990 and 306 <= y <= 344:
+            if td_diff_idx() != 2:
+                G['td_diff'] = 2
+                td_ensure_prog()
+                T['sel_level'] = td_world_unlocked(_wsel)
+                T['home_msg'] = '主线难度已切换：专家（敌军6-8阶 · 仅12关 · 数量大幅提升）'
             T['last'] = time.time()
             td_draw_home(T)
             return
@@ -13672,7 +14069,8 @@ def td_click(T, x, y):
                     td_draw_dungeon(T)
             else:
                 _lv = int(T.get('level', 1) or 1)
-                if _lv < TD_LEVELS:
+                _mxw = td_max_level(T.get('diff', G.get('td_diff', 0)))
+                if _lv < _mxw:
                     td_reset(T, _lv + 1, world=_wd, mode='main')
                 elif _wd < TD_WORLDS - 1:
                     G['td_world'] = _wd + 1
@@ -13682,7 +14080,7 @@ def td_click(T, x, y):
                 else:
                     G['td_world'] = _wd
                     T['screen'] = 'home'
-                    T['sel_level'] = TD_LEVELS
+                    T['sel_level'] = td_world_unlocked(_wd)
                     td_draw_home(T)
         elif 690 <= x <= 910 and 524 <= y <= 576:
             if td_is_dungeon(T):
@@ -13864,7 +14262,7 @@ def td_reset(T, level=None, world=None, dungeon=None, dstage=None, mode=None):
         world = td_world_clamp(world)
         if level is None:
             level = int(T.get('level', 1))
-        level = max(1, min(TD_LEVELS, int(level)))
+        level = max(1, min(td_max_level(), int(level)))
         maxwave = td_world_maxwave(level)
         _sel = level
         G['td_world'] = world
@@ -13883,7 +14281,7 @@ def td_reset(T, level=None, world=None, dungeon=None, dstage=None, mode=None):
               'deck': list(G.get('td_deck') or TD_CARDS[:TD_DECK_BASE]), 'deck_msg': None, 'deck_from': None,
               'deck_scroll': 0, 'codex_scroll': 0, 'enemy_scroll': 0, 'scroll_drag': False,
               'drag_energy': False, 'drag_xy': None, 'win_funds': 0, 'gacha_res': [], 'gacha_msg': None, 'shop_msg': None, 'synth_pick': [], 'synth_last': None, 'synth_msg': None, 'synth_scroll': 0, 'jam_t': 0.0, 'speed_boost_t': 0.0})
-    if mode != 'dungeon':
+    if mode != 'dungeon' and td_diff_idx() == 0:
         G['td_prog'] = td_world_unlocked(world)
     td_draw_game(T)
     T['job'] = T['win'].after(33, td_tick)
