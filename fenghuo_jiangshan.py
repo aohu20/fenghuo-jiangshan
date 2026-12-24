@@ -31,7 +31,7 @@ RIVER_Y0, RIVER_Y1 = 292, 388
 RIVER_BX0, RIVER_BX1 = 560, 730
 
 LEGION_CAP = 200
-VER = '3.82'
+VER = '3.83'
 UPDATE_TOPIC = 'fhjs-update-k9m2x7'
 UPDATE_MANIFEST_URL = 'https://ntfy.sh/' + UPDATE_TOPIC + '/json?poll=1&since=all'
 UPDATE_SOURCES = [
@@ -1320,6 +1320,10 @@ def init_game():
     G['td_world'] = 0
     G['td_world_prog'] = [0] * TD_WORLDS
     G['td_world_rewards'] = [0] * TD_WORLDS
+    G['td_world_prog_hard'] = [0] * TD_WORLDS
+    G['td_world_rewards_hard'] = [0] * TD_WORLDS
+    G['td_diff'] = 0
+    G['td_dung_prog'] = [0] * len(TD_DUNGEONS)
     G['td_sfx'] = 1
     G['td_dmgnum'] = 1
     G['td_deck'] = [k for k in TD_CARDS_ORDER if k in ('mg', 'wall', 'trap', 'onegun', 'depot')][:TD_DECK_BASE]
@@ -2015,6 +2019,10 @@ def snapshot_state():
         'td_world': int(G.get('td_world', 0) or 0),
         'td_world_prog': list(G.get('td_world_prog') or [0] * TD_WORLDS),
         'td_world_rewards': list(G.get('td_world_rewards') or [0] * TD_WORLDS),
+        'td_world_prog_hard': list(G.get('td_world_prog_hard') or [0] * TD_WORLDS),
+        'td_world_rewards_hard': list(G.get('td_world_rewards_hard') or [0] * TD_WORLDS),
+        'td_diff': int(G.get('td_diff', 0) or 0),
+        'td_dung_prog': list(G.get('td_dung_prog') or [0] * len(TD_DUNGEONS)),
         'td_shards_by': {k: int(G.get('td_shards_by', {}).get(k, 0)) for k in TD_CARDS},
         'td_unlock_v2': int(G.get('td_unlock_v2', 0)),
         'td_sfx': int(G.get('td_sfx', 1)),
@@ -2123,6 +2131,19 @@ def apply_state(st):
         G['td_world_rewards'] = list(st['td_world_rewards'])
     else:
         G['td_world_rewards'] = [0] * TD_WORLDS
+    if isinstance(st.get('td_world_prog_hard'), list):
+        G['td_world_prog_hard'] = list(st['td_world_prog_hard'])
+    else:
+        G['td_world_prog_hard'] = [0] * TD_WORLDS
+    if isinstance(st.get('td_world_rewards_hard'), list):
+        G['td_world_rewards_hard'] = list(st['td_world_rewards_hard'])
+    else:
+        G['td_world_rewards_hard'] = [0] * TD_WORLDS
+    G['td_diff'] = 1 if int(st.get('td_diff', 0) or 0) else 0
+    if isinstance(st.get('td_dung_prog'), list):
+        G['td_dung_prog'] = list(st['td_dung_prog'])
+    else:
+        G['td_dung_prog'] = [0] * len(TD_DUNGEONS)
     td_ensure_prog()
     G['td_sfx'] = 1 if int(st.get('td_sfx', 1)) else 0
     G['td_dmgnum'] = 1 if int(st.get('td_dmgnum', 1)) else 0
@@ -7710,6 +7731,30 @@ TD_WORLD_RULES = [
     {'kind': 'kill', 'name': '星火燎原', 'desc': '每击杀 +3 经费'},
     {'kind': 'wave', 'name': '背水一战', 'desc': '每波击退军费 +30'},
 ]
+TD_DIFFS = [
+    {'key': 'easy', 'name': '简单', 'short': '简单', 'tier_text': '1阶', 'desc': '敌军仅 1 阶'},
+    {'key': 'hard', 'name': '困难', 'short': '困难', 'tier_text': '2-4阶', 'desc': '敌军 2-4 阶大幅加强'},
+]
+TD_DUNGEONS = [
+    {'id': 'toxin', 'name': '毒雾试验场', 'short': '毒雾', 'sub': '生化废区', 'desc': '毒雾中敌军轻装疾进，考验减速与范围火力。',
+     'rule_name': '毒雾疾行', 'rule_desc': '敌军移速 +20%', 'rule_kind': 'spd', 'rule_val': 0.20,
+     'world': 0, 'tiers': [3, 5, 7], 'funds': [120, 180, 260], 'shards': [12, 18, 26]},
+    {'id': 'steel', 'name': '钢铁熔炉', 'short': '熔炉', 'sub': '重装车间', 'desc': '重装敌军不断涌出，血厚且医疗协同。',
+     'rule_name': '钢铁装甲', 'rule_desc': '敌军血量 +25%', 'rule_kind': 'hp', 'rule_val': 0.25,
+     'world': 4, 'tiers': [4, 6, 8], 'funds': [160, 240, 340], 'shards': [16, 22, 30]},
+    {'id': 'night', 'name': '极夜哨站', 'short': '极夜', 'sub': '寒冷前线', 'desc': '极夜远程火力压制，敌军枪炮伤害提高。',
+     'rule_name': '极夜火网', 'rule_desc': '敌军远程/爆破伤害 +25%', 'rule_kind': 'ranged', 'rule_val': 0.25,
+     'world': 5, 'tiers': [5, 7, 9], 'funds': [200, 300, 420], 'shards': [20, 28, 36]},
+    {'id': 'final', 'name': '终焉回廊', 'short': '回廊', 'sub': '最终试炼', 'desc': '终焉深处的高阶军团，全面强化，挑战极限。',
+     'rule_name': '终焉狂潮', 'rule_desc': '敌军血量 +30%、移速 +15%', 'rule_kind': 'both', 'rule_val': 0.30, 'rule_val2': 0.15,
+     'world': 9, 'tiers': [6, 8, 10], 'funds': [260, 380, 520], 'shards': [24, 34, 44]},
+]
+TD_DUNG_STAGES = 3
+TD_TIER_HP = 0.25
+TD_TIER_DPS = 0.12
+TD_TIER_SPEC = 0.14
+TD_TIER_RWD = 4
+TD_DUNG_NAMES = ('初探', '深入', '核心')
 TD_CARDS = ['mg', 'mortar', 'wall', 'barracks', 'watch', 'hospital', 'missile',
             'flamer', 'laser', 'tesla', 'sniper', 'icetower', 'cannon', 'minigun', 'bunker', 'minefield', 'signal', 'artillery', 'drone', 'trap', 'onegun',
             'depot', 'oilfield', 'factory', 'exchange', 'armory', 'treasury']
@@ -7794,12 +7839,21 @@ def td_deck_available():
     return [k for k in TD_CARDS_ORDER if int(_lv.get(k, 0) or 0) >= 1]
 
 
-def td_level_enemy_types(level=1, world=0):
+def td_level_enemy_types(level=1, world=0, mode='main', dungeon=0):
     try:
         lv = max(1, min(TD_LEVELS, int(level or 1)))
     except Exception:
         lv = 1
     wd = td_world_clamp(world)
+    if mode == 'dungeon':
+        dg = td_dung_clamp(dungeon)
+        st = td_dung_stage_clamp(lv)
+        maxw = td_dung_maxwave(dg, st)
+        seen = set()
+        for w in range(1, maxw + 1):
+            for _t, tp, _r in td_dung_wave_list(dg, st, w):
+                seen.add(tp)
+        return [et for et in TD_ENEMY_ORDER if et in seen]
     maxw = td_world_maxwave(lv)
     seen = set()
     for w in range(1, maxw + 1):
@@ -7872,7 +7926,166 @@ def td_world_info(w=None):
     return TD_WORLD_DEFS[td_world_clamp(w)]
 
 
-def td_world_prog_raw():
+def td_diff_idx(v=None):
+    if v is None:
+        v = G.get('td_diff', 0)
+    if isinstance(v, str):
+        return 1 if v.strip().lower() in ('1', 'hard', '困难', 'hardcore') else 0
+    try:
+        return 1 if int(v or 0) else 0
+    except Exception:
+        return 0
+
+
+def td_diff_info(v=None):
+    return TD_DIFFS[td_diff_idx(v)]
+
+
+def td_dung_clamp(d):
+    try:
+        d = int(d or 0)
+    except Exception:
+        d = 0
+    return max(0, min(len(TD_DUNGEONS) - 1, d))
+
+
+def td_dung_stage_clamp(st):
+    try:
+        st = int(st or 1)
+    except Exception:
+        st = 1
+    return max(1, min(TD_DUNG_STAGES, st))
+
+
+def td_dung_info(d=0):
+    return TD_DUNGEONS[td_dung_clamp(d)]
+
+
+def td_is_dungeon(T):
+    return bool(T) and T.get('mode') == 'dungeon'
+
+
+def td_dung_maxwave(d=0, stage=1):
+    st = td_dung_stage_clamp(stage)
+    return min(12, 6 + 2 * st)
+
+
+def td_dung_scale(d=0, stage=1):
+    dg = td_dung_clamp(d)
+    st = td_dung_stage_clamp(stage)
+    return (1.0 + 0.10 * dg) * (1.0 + 0.12 * (st - 1))
+
+
+def td_dung_tier(T):
+    dg = td_dung_clamp(T.get('dungeon', 0))
+    st = td_dung_stage_clamp(T.get('dstage', T.get('level', 1)))
+    try:
+        return max(1, min(10, int(TD_DUNGEONS[dg]['tiers'][st - 1])))
+    except Exception:
+        return 1
+
+
+def td_dung_hp_mul(T):
+    if not td_is_dungeon(T):
+        return 1.0
+    D = td_dung_info(T.get('dungeon', 0))
+    k = D.get('rule_kind')
+    if k in ('hp', 'both'):
+        return 1.0 + float(D.get('rule_val', 0.0))
+    return 1.0
+
+
+def td_dung_spd_mul(T):
+    if not td_is_dungeon(T):
+        return 1.0
+    D = td_dung_info(T.get('dungeon', 0))
+    k = D.get('rule_kind')
+    if k == 'spd':
+        return 1.0 + float(D.get('rule_val', 0.0))
+    if k == 'both':
+        return 1.0 + float(D.get('rule_val2', 0.0))
+    return 1.0
+
+
+def td_dung_ranged_mul(T):
+    if not td_is_dungeon(T):
+        return 1.0
+    D = td_dung_info(T.get('dungeon', 0))
+    if D.get('rule_kind') == 'ranged':
+        return 1.0 + float(D.get('rule_val', 0.0))
+    return 1.0
+
+
+def td_dung_prog_raw():
+    arr = G.get('td_dung_prog')
+    out = []
+    for dg in range(len(TD_DUNGEONS)):
+        try:
+            v = int(arr[dg] or 0) if isinstance(arr, list) and dg < len(arr) else 0
+        except Exception:
+            v = 0
+        out.append(max(0, min(TD_DUNG_STAGES, v)))
+    return out
+
+
+def td_dung_unlocked(dg, stage=1):
+    dg = td_dung_clamp(dg)
+    st = td_dung_stage_clamp(stage)
+    dp = td_dung_prog_raw()
+    if st == 1:
+        return dg == 0 or dp[dg - 1] >= TD_DUNG_STAGES
+    return dp[dg] >= st - 1
+
+
+def td_dung_card_rect(dg):
+    dg = td_dung_clamp(dg)
+    x0 = 24 + dg * (286 + 16)
+    return x0, 92, x0 + 286, 728
+
+
+def td_dung_stage_rect(dg, stage):
+    x0, _y0, x1, _y1 = td_dung_card_rect(dg)
+    st = td_dung_stage_clamp(stage)
+    sy0 = 354 + (st - 1) * 94
+    return x0 + 14, sy0, x1 - 14, sy0 + 86
+
+
+def td_world_short(w=None):
+    wd = td_world_clamp(G.get('td_world', 0) if w is None else w)
+    return TD_WORLD_DEFS[wd]['name'][:2]
+
+
+def td_battle_title(T):
+    if td_is_dungeon(T):
+        dg = td_dung_clamp(T.get('dungeon', 0))
+        st = td_dung_stage_clamp(T.get('dstage', T.get('level', 1)))
+        return '副本·%s %d/%d层 · %d/%d波' % (TD_DUNGEONS[dg]['short'], st, TD_DUNG_STAGES, T.get('wave', 1), T.get('maxwave', 10))
+    di = td_diff_idx(T.get('diff', G.get('td_diff', 0)))
+    wd = td_world_clamp(T.get('world', G.get('td_world', 0)))
+    lv = max(1, min(TD_LEVELS, int(T.get('level', 1) or 1)))
+    return '%s·%s %d/25关 · 第%d/%d波' % (TD_DIFFS[di]['name'], TD_WORLD_DEFS[wd]['name'][:2], lv, T.get('wave', 1), T.get('maxwave', 10))
+
+
+def td_battle_ctx_line(T):
+    if td_is_dungeon(T):
+        dg = td_dung_clamp(T.get('dungeon', 0))
+        return '副本·%s 第%d/%d层' % (TD_DUNGEONS[dg]['name'], td_dung_stage_clamp(T.get('dstage', 1)), TD_DUNG_STAGES)
+    di = td_diff_idx(T.get('diff', G.get('td_diff', 0)))
+    wd = td_world_clamp(T.get('world', G.get('td_world', 0)))
+    return '%s·%s 第%d/%d关' % (TD_DIFFS[di]['name'], TD_WORLD_DEFS[wd]['name'], max(1, min(TD_LEVELS, int(T.get('level', 1) or 1))), TD_LEVELS)
+
+
+def td_world_prog_raw(diff=None):
+    if td_diff_idx(diff) == 1:
+        arr = G.get('td_world_prog_hard')
+        out = []
+        for i in range(TD_WORLDS):
+            try:
+                v = int(arr[i] or 0) if isinstance(arr, list) and i < len(arr) else 0
+            except Exception:
+                v = 0
+            out.append(max(0, min(TD_WORLD_LEVELS, v)))
+        return out
     arr = G.get('td_world_prog')
     old = G.get('td_prog', 1)
     out = []
@@ -7893,19 +8106,19 @@ def td_world_prog_raw():
     return out
 
 
-def td_world_unlocked(w=None):
+def td_world_unlocked(w=None, diff=None):
     td_ensure_prog()
     if w is None:
         w = G.get('td_world', 0)
     w = td_world_clamp(w)
-    return min(TD_WORLD_LEVELS, td_world_prog_raw()[w] + 1)
+    return min(TD_WORLD_LEVELS, td_world_prog_raw(diff)[w] + 1)
 
 
-def td_world_done(w=None):
+def td_world_done(w=None, diff=None):
     td_ensure_prog()
     if w is None:
         w = G.get('td_world', 0)
-    return td_world_prog_raw()[td_world_clamp(w)] >= TD_WORLD_LEVELS
+    return td_world_prog_raw(diff)[td_world_clamp(w)] >= TD_WORLD_LEVELS
 
 
 def td_world_reward_kind(w=None):
@@ -7917,10 +8130,10 @@ def td_world_reward_label(w=None):
     return TD_DEFS[TD_WORLD_DEFS[w]['reward']]['name']
 
 
-def td_world_reward_claimed(w=None):
+def td_world_reward_claimed(w=None, diff=None):
     td_ensure_prog()
     w = td_world_clamp(G.get('td_world', 0) if w is None else w)
-    arr = G.get('td_world_rewards')
+    arr = G.get('td_world_rewards_hard' if td_diff_idx(diff) == 1 else 'td_world_rewards')
     return bool(isinstance(arr, list) and w < len(arr) and int(arr[w] or 0))
 
 
@@ -8009,9 +8222,11 @@ def td_world_wave_gold(w=None):
     return 30 if wd == 9 else 0
 
 
-def td_grant_world_reward(w=None):
+def td_grant_world_reward(w=None, diff=None):
+    di = td_diff_idx(diff)
+    arrk = 'td_world_rewards_hard' if di == 1 else 'td_world_rewards'
     w = td_world_clamp(G.get('td_world', 0) if w is None else w)
-    arr = G.get('td_world_rewards')
+    arr = G.get(arrk)
     if not isinstance(arr, list):
         arr = [0] * TD_WORLDS
     while len(arr) < TD_WORLDS:
@@ -8019,17 +8234,18 @@ def td_grant_world_reward(w=None):
     if int(arr[w] or 0):
         return None
     arr[w] = 1
-    G['td_world_rewards'] = arr[:TD_WORLDS]
+    G[arrk] = arr[:TD_WORLDS]
     rk = TD_WORLD_DEFS[w]['reward']
     lvmap = G.get('td_level')
     if not isinstance(lvmap, dict):
         lvmap = {}
         G['td_level'] = lvmap
     nm = TD_DEFS[rk]['name']
+    pfx = '第12关困难奖励' if di == 1 else '第12关时空奖励'
     if int(lvmap.get(rk, 0) or 0) < 1:
         lvmap[rk] = 1
         return {'kind': rk, 'name': nm, 'unlocked': True, 'shards': 0,
-                'msg': '第12关时空奖励：解锁防御设施「%s」★1！' % nm}
+                'msg': '%s：解锁防御设施「%s」★1！' % (pfx, nm)}
     sb = G.get('td_shards_by')
     if not isinstance(sb, dict):
         sb = {k: 0 for k in TD_CARDS}
@@ -8037,7 +8253,7 @@ def td_grant_world_reward(w=None):
     sb[rk] = int(sb.get(rk, 0) or 0) + 10
     G['td_shards'] = sum(int(sb.get(k, 0) or 0) for k in TD_CARDS)
     return {'kind': rk, 'name': nm, 'unlocked': False, 'shards': 10,
-            'msg': '第12关时空奖励：%s已拥有，转化为碎片×10！' % nm}
+            'msg': '%s：%s已拥有，转化为碎片×10！' % (pfx, nm)}
 
 
 def td_ensure_prog():
@@ -8087,9 +8303,30 @@ def td_ensure_prog():
         except Exception:
             _wrn.append(0)
     G['td_world_rewards'] = _wrn
+    _wharr = G.get('td_world_prog_hard')
+    _wh = []
+    for _wi in range(TD_WORLDS):
+        try:
+            _wv = int(_wharr[_wi] or 0) if isinstance(_wharr, list) and _wi < len(_wharr) else 0
+        except Exception:
+            _wv = 0
+        _wh.append(max(0, min(TD_WORLD_LEVELS, _wv)))
+    G['td_world_prog_hard'] = _wh
+    _wrhr = G.get('td_world_rewards_hard')
+    _wrh = []
+    for _wi in range(TD_WORLDS):
+        try:
+            _wrh.append(1 if (isinstance(_wrhr, list) and _wi < len(_wrhr) and int(_wrhr[_wi] or 0)) else 0)
+        except Exception:
+            _wrh.append(0)
+    G['td_world_rewards_hard'] = _wrh
+    G['td_diff'] = td_diff_idx()
+    G['td_dung_prog'] = td_dung_prog_raw()
     for _wi in range(TD_WORLDS):
         if _wp[_wi] >= TD_WORLD_REWARD_LEVEL and not _wrn[_wi]:
-            td_grant_world_reward(_wi)
+            td_grant_world_reward(_wi, 0)
+        if _wh[_wi] >= TD_WORLD_REWARD_LEVEL and not _wrh[_wi]:
+            td_grant_world_reward(_wi, 1)
     _wc = G['td_world_prog'][G['td_world']]
     G['td_prog'] = min(TD_LEVELS, (_wc + 1) if _wc < TD_WORLD_LEVELS else TD_LEVELS)
     G['td_deck_lv'] = max(0, min(TD_DECK_CAP - TD_DECK_BASE, int(G.get('td_deck_lv', 0) or 0)))
@@ -8625,24 +8862,67 @@ def td_tier_col(t):
     return '#9fd6ff' if t <= 3 else ('#ffe27a' if t <= 6 else ('#ffb066' if t <= 9 else '#ff6ad0'))
 
 
+def td_dung_wave_list(dg, stage, w):
+    dg = td_dung_clamp(dg)
+    st = td_dung_stage_clamp(stage)
+    D = TD_DUNGEONS[dg]
+    maxw = td_dung_maxwave(dg, st)
+    w = max(1, min(maxw, int(w or 1)))
+    base = td_wave_list(w, maxw, st, D['world'])
+    rnd = random.Random(12000 + dg * 211 + st * 37 + w * 13)
+    extras = []
+    def add(tp, n, gap):
+        for i in range(max(0, int(n))):
+            extras.append((0.55 + i * gap + rnd.uniform(0.0, 0.4), tp, rnd.randrange(TD_ROWS)))
+    if dg == 0:
+        add('runner', 2 + st + w // 3, 0.7)
+        if w >= 4:
+            add('medic', 1, 2.4)
+    elif dg == 1:
+        add('shield', 1 + st + w // 4, 1.7)
+        add('gunner', 1 + w // 4, 2.0)
+    elif dg == 2:
+        add('bomber', 1 + st + w // 4, 2.2)
+        add('gunner', 2 + w // 5, 1.8)
+    else:
+        add('art', 1 + st + w // 4, 2.0)
+        add('sapper', 2 + w // 3, 1.4)
+        add('runner', 2 + w // 3, 0.8)
+    out = base + extras
+    out.sort(key=lambda q: q[0])
+    return out
+
+
 def td_new_enemy(T, tp, row, wave):
     E = TD_ENEMIES[tp]
-    try:
-        lv = max(1, min(TD_LEVELS, int(T.get('level', 1) or 1)))
-    except Exception:
-        lv = 1
-    wd = td_world_clamp(T.get('world', G.get('td_world', 0)))
-    tier = 1 + (lv - 1) // 2 + max(0, (wave - 1) // 4) + wd
+    T = T or {}
+    if td_is_dungeon(T):
+        lv = td_dung_stage_clamp(T.get('dstage', T.get('level', 1)))
+        wd = td_world_clamp(T.get('world', G.get('td_world', 0)))
+        tier = td_dung_tier(T) + (1 if tp == 'boss' else 0)
+        tier = max(1, min(10, int(tier)))
+        sc = td_dung_scale(T.get('dungeon', 0), lv)
+    else:
+        try:
+            lv = max(1, min(TD_LEVELS, int(T.get('level', 1) or 1)))
+        except Exception:
+            lv = 1
+        wd = td_world_clamp(T.get('world', G.get('td_world', 0)))
+        di = td_diff_idx(T.get('diff', G.get('td_diff', 0)))
+        if di == 1:
+            tier = 2 + (0 if lv <= 8 else (1 if lv <= 17 else 2))
+            if int(wave or 1) >= 6 or tp == 'boss':
+                tier += 1
+            tier = max(2, min(4, int(tier)))
+        else:
+            tier = 1
+        sc = td_world_scale(wd, lv)
+    hp = E['hp'] * (1.0 + 0.12 * (max(1, wave) - 1)) * sc * (1.0 + TD_TIER_HP * (tier - 1))
     if tp == 'boss':
-        tier += 1
-    tier = max(1, min(10, int(tier)))
-    sc = td_world_scale(wd, lv)
-    hp = E['hp'] * (1.0 + 0.12 * (wave - 1)) * sc * (1.0 + 0.10 * (tier - 1))
-    if tp == 'boss':
-        hp = E['hp'] * (1.0 + 0.10 * (wave - 1)) * sc * 1.15 * (1.0 + 0.10 * (tier - 1))
-    hp *= td_world_enemy_hp_mul(wd)
-    dps = E['dps'] * (1.0 + 0.04 * (tier - 1)) * (1.0 + 0.03 * wd)
-    rwd = E['rwd'] + 2 * (tier - 1) + wd * 2
+        hp = E['hp'] * (1.0 + 0.10 * (max(1, wave) - 1)) * sc * 1.15 * (1.0 + TD_TIER_HP * (tier - 1))
+    hp *= td_world_enemy_hp_mul(wd) * td_dung_hp_mul(T)
+    dps = E['dps'] * (1.0 + TD_TIER_DPS * (tier - 1)) * (1.0 + 0.03 * wd)
+    rwd = E['rwd'] + TD_TIER_RWD * (tier - 1) + wd * 2
     x = TD_W - 62
     y = TD_FY0 + row * TD_LH + TD_LH / 2.0
     return {'tp': tp, 'x': x, 'y': y, 'row': row, 'hp': hp, 'maxhp': hp, 'bob': random.random() * 6.0, 'tier': tier, 'dps': dps, 'rwd': rwd,
@@ -8654,7 +8934,10 @@ def td_start_wave(T):
     if T['state'] != 'prep':
         return
     T['state'] = 'fight'
-    T['spawns'] = td_wave_list(T['wave'], T.get('maxwave', 10), T.get('level', 1), T.get('world', G.get('td_world', 0)))
+    if td_is_dungeon(T):
+        T['spawns'] = td_dung_wave_list(T.get('dungeon', 0), T.get('dstage', T.get('level', 1)), T['wave'])
+    else:
+        T['spawns'] = td_wave_list(T['wave'], T.get('maxwave', 10), T.get('level', 1), T.get('world', G.get('td_world', 0)))
     T['spawn_t'] = 0.0
     T['prep_t'] = 0.0
     td_snd('drum', 0.2)
@@ -9253,28 +9536,60 @@ def td_on_win(T):
     T['state'] = 'win'
     td_snd('win', 0.5)
     td_ensure_prog()
+    if td_is_dungeon(T):
+        dg = td_dung_clamp(T.get('dungeon', 0))
+        st = td_dung_stage_clamp(T.get('dstage', T.get('level', 1)))
+        T['dungeon'] = dg
+        T['dstage'] = st
+        T['level'] = st
+        dp = td_dung_prog_raw()
+        first = st > dp[dg]
+        if first:
+            dp[dg] = st
+            G['td_dung_prog'] = dp
+        D = TD_DUNGEONS[dg]
+        rw = int(D['funds'][st - 1])
+        sh = int(D['shards'][st - 1])
+        if first:
+            td_funds_add(rw)
+            picks = [random.choice(TD_CARDS) for _ in range(sh)]
+            for _k in picks:
+                td_shard_add(_k, 1)
+            T['world_reward_msg'] = '副本首通：经费 +%d · 随机碎片 ×%d' % (rw, sh)
+        else:
+            T['world_reward_msg'] = '副本已通关：可重复挑战（无首通奖励）'
+        T['chest'] = td_make_chest(8 + dg * 2 + st * 2, T.get('world', 0), bonus=6 + dg + st * 2)
+        _wfr = 500 + 100 * st
+        T['win_funds'] = _wfr
+        td_funds_add(_wfr)
+        return
+    di = td_diff_idx(T.get('diff', G.get('td_diff', 0)))
+    T['diff'] = di
     _wdi = td_world_clamp(T.get('world', G.get('td_world', 0)))
     _lvl = max(1, min(TD_LEVELS, int(T.get('level', 1) or 1)))
     T['world'] = _wdi
-    _wp = G.get('td_world_prog')
+    _arrk = 'td_world_prog_hard' if di == 1 else 'td_world_prog'
+    _wp = G.get(_arrk)
     if not isinstance(_wp, list):
         _wp = [0] * TD_WORLDS
-        G['td_world_prog'] = _wp
+        G[_arrk] = _wp
     while len(_wp) < TD_WORLDS:
         _wp.append(0)
     _old_cl = int(_wp[_wdi] or 0)
+    _was_claimed = td_world_reward_claimed(_wdi, di)
     _wp[_wdi] = max(0, min(TD_WORLD_LEVELS, max(_old_cl, _lvl)))
+    G[_arrk] = _wp[:TD_WORLDS]
     G['td_world'] = _wdi
-    G['td_prog'] = min(TD_LEVELS, (_wp[_wdi] + 1) if _wp[_wdi] < TD_WORLD_LEVELS else TD_LEVELS)
+    if di == 0:
+        G['td_prog'] = min(TD_LEVELS, (_wp[_wdi] + 1) if _wp[_wdi] < TD_WORLD_LEVELS else TD_LEVELS)
     _wr_msg = None
-    _wrr = G.get('td_world_rewards')
-    _wrc = bool(isinstance(_wrr, list) and _wdi < len(_wrr) and int(_wrr[_wdi] or 0))
+    _wrc = _was_claimed
     if _lvl >= TD_WORLD_REWARD_LEVEL and not _wrc:
-        _rinfo = td_grant_world_reward(_wdi)
+        _rinfo = td_grant_world_reward(_wdi, di)
         if _rinfo:
             _wr_msg = _rinfo.get('msg')
     elif _lvl == TD_WORLD_REWARD_LEVEL and _wrc:
-        _wr_msg = '第12关时空奖励：%s（已领取）' % TD_DEFS[TD_WORLD_DEFS[_wdi]['reward']]['name']
+        _wr_msg = '第12关%s奖励：%s（已领取）' % ('困难' if di == 1 else '时空', TD_DEFS[TD_WORLD_DEFS[_wdi]['reward']]['name'])
     T['world_reward_msg'] = _wr_msg
     T['chest'] = td_make_chest(_lvl, _wdi)
     _wfr = 500
@@ -9816,7 +10131,7 @@ def td_update(T, dt):
     for sd in T['soldiers']:
         if sd['hp'] > 0:
             sol_blk.setdefault(sd['row'], []).append(sd)
-    _w_enemy_spd = td_world_enemy_spd_mul(T.get('world'))
+    _w_enemy_spd = td_world_enemy_spd_mul(T.get('world')) * td_dung_spd_mul(T)
     for e in T['enemies']:
         if e['hp'] <= 0:
             continue
@@ -9837,7 +10152,7 @@ def td_update(T, dt):
         if target is not None and abs(target['x'] - e['x']) <= 42:
             E = TD_ENEMIES[e['tp']]
             if e['tp'] == 'sapper':
-                _bdmg = float(E.get('boom', {}).get('dmg', 85.0))
+                _bdmg = float(E.get('boom', {}).get('dmg', 85.0)) * (1.0 + TD_TIER_SPEC * (int(e.get('tier', 1)) - 1)) * td_dung_ranged_mul(T)
                 target['hp'] -= _bdmg
                 if tkind == 'def':
                     target['flash'] = 0.08
@@ -9885,7 +10200,7 @@ def td_update(T, dt):
                         e['scd'] = float(E['shoot']['cd'])
                         e['fire_t'] = 0.14
                         T.setdefault('ebullets', []).append({'x': e['x'] - 16, 'y': e['y'] - 4, 'row': e['row'], 'vx': -float(E['shoot']['spd']),
-                                                             'dmg': float(E['shoot']['dmg']) * (1.0 + 0.06 * (int(e.get('tier', 1)) - 1)), 't': 0.0})
+                                                             'dmg': float(E['shoot']['dmg']) * (1.0 + TD_TIER_SPEC * (int(e.get('tier', 1)) - 1)) * td_dung_ranged_mul(T), 't': 0.0})
                         td_snd('shot', 0.02)
             if E.get('lob'):
                 _lb = E['lob']
@@ -9901,14 +10216,14 @@ def td_update(T, dt):
                         _dst = math.hypot(_tgt['x'] - e['x'], _tgt['y'] - e['y'])
                         T.setdefault('eprojs', []).append({'x0': e['x'] - 12.0, 'y0': e['y'] - 20.0, 'x1': _tgt['x'], 'y1': _tgt['y'],
                                                             't': 0.0, 'dur': clamp(_dst / max(80.0, float(_lb.get('spd', 240.0))), 0.45, 1.2),
-                                                            'arc': 72.0, 'dmg': float(_lb.get('dmg', 34.0)) * (1.0 + 0.06 * (int(e.get('tier', 1)) - 1)),
+                                                            'arc': 72.0, 'dmg': float(_lb.get('dmg', 34.0)) * (1.0 + TD_TIER_SPEC * (int(e.get('tier', 1)) - 1)) * td_dung_ranged_mul(T),
                                                             'r': float(_lb.get('r', 54.0))})
                         e['fire_t'] = 0.16
                         td_snd('shot', 0.03)
             if E.get('heal'):
                 for _o in T['enemies']:
                     if _o is not e and _o.get('hp', 0) > 0 and _o['hp'] < _o['maxhp'] and math.hypot(_o['x'] - e['x'], _o['y'] - e['y']) <= float(E['heal']['r']):
-                        _o['hp'] = min(_o['maxhp'], _o['hp'] + float(E['heal']['hps']) * dt)
+                        _o['hp'] = min(_o['maxhp'], _o['hp'] + float(E['heal']['hps']) * (1.0 + TD_TIER_SPEC * (int(e.get('tier', 1)) - 1)) * dt)
                         e['heal_t'] = 0.12
             if _stop:
                 continue
@@ -10394,10 +10709,10 @@ def td_draw_soldier(cv, x, y, tp, side, scale=1.9, facing=1, flash=False):
     cv.create_polygon(pts, fill=col, outline=out, width=1)
 
 
-def td_make_chest(level, world=0):
+def td_make_chest(level, world=0, bonus=0):
     lv = max(1, min(TD_LEVELS, int(level or 1)))
     wd = td_world_clamp(world)
-    eff = min(30, lv + wd * 4)
+    eff = min(30, lv + wd * 4 + max(0, int(bonus or 0)))
     rewards = []
     for _ in range(10):
         k = random.choice(TD_CARDS)
@@ -10629,7 +10944,9 @@ def td_battle_info():
         if raw is None:
             return None
         pl = json.loads(raw.decode('utf-8'))
-        return {'level': max(1, int(pl.get('level', 1))), 'world': td_world_clamp(pl.get('world', 0)), 'wave': max(1, int(pl.get('wave', 1))), 'gold': max(0, int(pl.get('gold', 0)))}
+        _bm = pl.get('mode', 'main')
+        return {'level': max(1, int(pl.get('level', 1))), 'world': td_world_clamp(pl.get('world', 0)), 'wave': max(1, int(pl.get('wave', 1))), 'gold': max(0, int(pl.get('gold', 0))),
+                'mode': _bm, 'dungeon': td_dung_clamp(pl.get('dungeon', 0)), 'dstage': td_dung_stage_clamp(pl.get('dstage', pl.get('level', 1)))}
     except Exception:
         return None
 
@@ -10647,7 +10964,11 @@ def td_save_battle(T):
     for sd in T.get('soldiers', []):
         sold.append({k: sd.get(k, 0) for k in ('src', 'x', 'y', 'row', 'hp', 'maxhp', 'dps', 'cd')})
     _tw = td_world_clamp(T.get('world', G.get('td_world', 0)))
-    pl = {'v': 1, 'ver': VER, 'level': int(T.get('level', 1)), 'world': _tw, 'wave': int(T.get('wave', 1)),
+    _bmode = 'dungeon' if td_is_dungeon(T) else 'main'
+    _bdg = td_dung_clamp(T.get('dungeon', 0))
+    _bst = td_dung_stage_clamp(T.get('dstage', T.get('level', 1)))
+    pl = {'v': 1, 'ver': VER, 'mode': _bmode, 'dungeon': _bdg, 'dstage': _bst,
+          'level': int(T.get('level', 1)), 'world': _tw, 'wave': int(T.get('wave', 1)),
           'maxwave': int(T.get('maxwave', 10)), 'gold': int(T.get('gold', 0)), 'base_hp': float(T.get('base_hp', 100)),
           'charge': max(0, min(td_energy_max(), int(T.get('charge', 0)))), 'speed': int(T.get('speed', 1)), 'prep_t': float(T.get('prep_t', 8.0)),
           'cds': {k: float(v) for k, v in (T.get('cds') or {}).items() if k in TD_CARDS},
@@ -10661,6 +10982,11 @@ def td_save_battle(T):
                    'td_world': _tw,
                    'td_world_prog': [int(x) for x in (G.get('td_world_prog') or [0] * TD_WORLDS)][:TD_WORLDS],
                    'td_world_rewards': [int(x) for x in (G.get('td_world_rewards') or [0] * TD_WORLDS)][:TD_WORLDS],
+                   'td_world_prog_hard': [int(x) for x in (G.get('td_world_prog_hard') or [0] * TD_WORLDS)][:TD_WORLDS],
+                   'td_world_rewards_hard': [int(x) for x in (G.get('td_world_rewards_hard') or [0] * TD_WORLDS)][:TD_WORLDS],
+                   'td_diff': int(G.get('td_diff', 0) or 0),
+                   'td_dung_prog': [int(x) for x in (G.get('td_dung_prog') or [0] * len(TD_DUNGEONS))][:len(TD_DUNGEONS)],
+                   'td_main_world': int(G.get('td_world', 0) or 0),
                    'td_sfx': int(G.get('td_sfx', 1)), 'td_dmgnum': int(G.get('td_dmgnum', 1)),
                    'td_funds': int(td_funds_get()),
                    'td_skins_by': {k: td_skin_mask(k) for k in TD_CARDS},
@@ -10730,8 +11056,26 @@ def td_load_battle(T):
             G['td_world_prog'] = _wpm
         _wrl = pr.get('td_world_rewards')
         G['td_world_rewards'] = [1 if (isinstance(_wrl, list) and _wi < len(_wrl) and int(_wrl[_wi] or 0)) else 0 for _wi in range(TD_WORLDS)]
+        _wplh = pr.get('td_world_prog_hard')
+        _wph = []
+        for _wi in range(TD_WORLDS):
+            try:
+                _wv = int(_wplh[_wi] or 0) if isinstance(_wplh, list) and _wi < len(_wplh) else 0
+            except Exception:
+                _wv = 0
+            _wph.append(max(0, min(TD_WORLD_LEVELS, _wv)))
+        G['td_world_prog_hard'] = _wph
+        _wrhl = pr.get('td_world_rewards_hard')
+        G['td_world_rewards_hard'] = [1 if (isinstance(_wrhl, list) and _wi < len(_wrhl) and int(_wrhl[_wi] or 0)) else 0 for _wi in range(TD_WORLDS)]
+        G['td_diff'] = 1 if int(pr.get('td_diff', 0) or 0) else 0
+        _dpl = pr.get('td_dung_prog')
+        G['td_dung_prog'] = [max(0, min(TD_DUNG_STAGES, int(_dpl[_di] or 0))) if isinstance(_dpl, list) and _di < len(_dpl) else 0 for _di in range(len(TD_DUNGEONS))]
         _wld = td_world_clamp(pl.get('world', pr.get('td_world', 0)))
-        G['td_world'] = _wld
+        _bmode = 'dungeon' if pl.get('mode') == 'dungeon' else 'main'
+        if _bmode == 'dungeon':
+            G['td_world'] = td_world_clamp(pr.get('td_main_world', G.get('td_world', 0)))
+        else:
+            G['td_world'] = _wld
         G['td_sfx'] = 1 if int(pr.get('td_sfx', 1)) else 0
         G['td_dmgnum'] = 1 if int(pr.get('td_dmgnum', 1)) else 0
         G['td_funds'] = max(0, int(pr.get('td_funds', 200)))
@@ -10754,8 +11098,14 @@ def td_load_battle(T):
         td_ensure_prog()
         lvl = max(1, min(TD_LEVELS, int(pl.get('level', 1))))
         _wld = td_world_clamp(pl.get('world', G.get('td_world', 0)))
-        G['td_world'] = _wld
-        td_reset(T, lvl, _wld)
+        _bmode = 'dungeon' if pl.get('mode') == 'dungeon' else 'main'
+        if _bmode == 'dungeon':
+            _bdg = td_dung_clamp(pl.get('dungeon', 0))
+            _bst = td_dung_stage_clamp(pl.get('dstage', lvl))
+            td_reset(T, _bst, _wld, dungeon=_bdg, dstage=_bst, mode='dungeon')
+        else:
+            G['td_world'] = _wld
+            td_reset(T, lvl, _wld, mode='main')
         T['deck'] = list(G.get('td_deck') or TD_CARDS[:TD_DECK_BASE])
         if isinstance(pl.get('carts'), list):
             _cs = []
@@ -10809,7 +11159,8 @@ def td_load_battle(T):
         T['soldiers'] = sold
         T['seq'] = nid + 1
         T['wave'] = max(1, int(pl.get('wave', 1)))
-        T['maxwave'] = max(T['wave'], int(pl.get('maxwave', td_world_maxwave(lvl))))
+        _mw_def = td_dung_maxwave(T.get('dungeon', 0), T.get('dstage', lvl)) if td_is_dungeon(T) else td_world_maxwave(lvl)
+        T['maxwave'] = max(T['wave'], int(pl.get('maxwave', _mw_def)))
         T['gold'] = max(0, int(pl.get('gold', 180)))
         T['base_hp'] = max(1.0, min(100.0, float(pl.get('base_hp', 100))))
         T['charge'] = max(0, min(td_energy_max(), int(pl.get('charge', 0))))
@@ -10894,7 +11245,7 @@ def td_draw_game(T):
     # top bar
     cv.create_rectangle(0, 0, TD_W, 44, fill='#0b1219', outline='')
     td_ensure_prog()
-    cv.create_text(18, 22, anchor='w', text='%s %d/%d关 · 第%d/%d波' % (_wdef['name'], T.get('level', 1), TD_LEVELS, T['wave'], T.get('maxwave', 10)), fill='#ffe2a0', font=('Microsoft YaHei', 11, 'bold'))
+    cv.create_text(18, 22, anchor='w', text=td_battle_title(T), fill='#ffe2a0', font=('Microsoft YaHei', 10, 'bold'))
     cv.create_text(255, 22, anchor='w', text='军费 %d' % T['gold'], fill='#f4c64e', font=('Microsoft YaHei', 11, 'bold'))
     cv.create_text(360, 22, anchor='w', text='碎片 %d' % td_shard_total(), fill='#e08aff', font=('Microsoft YaHei', 11, 'bold'))
     _emx = td_energy_max()
@@ -11244,9 +11595,16 @@ def td_draw_game(T):
         cv.create_text(1132, 114, text='出售 +%d' % int(d['invest'] * 0.5), fill='#ffd6cf', font=('Microsoft YaHei', 9, 'bold'))
     else:
         _rule = td_world_rule(_wd)
-        cv.create_text(1132, 64, text='时空特性', fill='#c9a25a', font=('Microsoft YaHei', 8, 'bold'))
-        cv.create_text(1132, 86, text=_rule['name'], fill='#ffe27a', font=('Microsoft YaHei', 10, 'bold'))
-        cv.create_text(1132, 112, text=_rule['desc'], fill='#cfe4ff', font=('Microsoft YaHei', 8), width=188)
+        if td_is_dungeon(T):
+            _dD = TD_DUNGEONS[td_dung_clamp(T.get('dungeon', 0))]
+            cv.create_text(1132, 62, text='副本规则 · 敌军%d阶' % td_dung_tier(T), fill='#d9b8ff', font=('Microsoft YaHei', 8, 'bold'))
+            cv.create_text(1132, 86, text=_dD['rule_name'], fill='#ffe27a', font=('Microsoft YaHei', 10, 'bold'))
+            cv.create_text(1132, 112, text=_dD['rule_desc'], fill='#cfe4ff', font=('Microsoft YaHei', 8), width=188)
+        else:
+            _di = td_diff_idx(T.get('diff', G.get('td_diff', 0)))
+            cv.create_text(1132, 62, text='主线难度：%s（%s）' % (TD_DIFFS[_di]['name'], TD_DIFFS[_di]['tier_text']), fill=('#ffb066' if _di == 1 else '#9be37a'), font=('Microsoft YaHei', 8, 'bold'))
+            cv.create_text(1132, 86, text=_rule['name'], fill='#ffe27a', font=('Microsoft YaHei', 10, 'bold'))
+            cv.create_text(1132, 112, text=_rule['desc'], fill='#cfe4ff', font=('Microsoft YaHei', 8), width=188)
     if T.get('drag_energy') and T.get('drag_xy'):
         _gx, _gy = T['drag_xy']
         cv.create_oval(_gx - 18, _gy - 18, _gx + 18, _gy + 18, fill='#b07a1f', outline='#fff2b8', width=3)
@@ -11276,31 +11634,41 @@ def td_draw_game(T):
         cv.create_oval(_cx2 - 11 * _sc2, _cy2 - 11 * _sc2, _cx2 + 11 * _sc2, _cy2 + 11 * _sc2, fill='#ffd35a', outline='#fff2b8')
         cv.create_text(_cx2, _cy2, text='能', fill='#6b3d00', font=('Microsoft YaHei', int(max(8, 11 * _sc2)), 'bold'))
     if T['state'] == 'lose':
+        _lctx = td_battle_ctx_line(T)
         cv.create_rectangle(320, 240, 920, 470, fill='#0b1219', outline='#ffe2a0', width=2)
         cv.create_text(620, 290, text='指挥部失守！失败', fill='#ff9a8a', font=('Microsoft YaHei', 24, 'bold'))
-        cv.create_text(620, 325, text='%s 第 %d/%d 关失守 · %d/%d 波' % (TD_WORLD_DEFS[td_world_clamp(T.get('world', G.get('td_world', 0)))]['name'], T.get('level', 1), TD_LEVELS, T['wave'], T.get('maxwave', 10)), fill='#ffb3a8', font=('Microsoft YaHei', 13, 'bold'))
+        cv.create_text(620, 325, text='%s 失守 · %d/%d 波' % (_lctx, T['wave'], T.get('maxwave', 10)), fill='#ffb3a8', font=('Microsoft YaHei', 13, 'bold'))
         cv.create_text(620, 355, text='剩余耐久 %d · 失败没有宝箱奖励' % int(max(0, T['base_hp'])), fill='#cfe4ff', font=('Microsoft YaHei', 10))
         cv.create_rectangle(370, 395, 570, 445, fill='#3f8f78', outline='#6fb39f')
         cv.create_text(470, 420, text='再来一局', fill='#eafff6', font=('Microsoft YaHei', 13, 'bold'))
         cv.create_rectangle(680, 395, 850, 445, fill='#243447', outline='#5b6f86')
-        cv.create_text(765, 420, text='返回主界面', fill='#dfe8f2', font=('Microsoft YaHei', 13, 'bold'))
+        cv.create_text(765, 420, text=('返回副本' if td_is_dungeon(T) else '返回主界面'), fill='#dfe8f2', font=('Microsoft YaHei', 13, 'bold'))
     elif T['state'] == 'win':
         _wd = td_world_clamp(T.get('world', G.get('td_world', 0)))
         _wdef = TD_WORLD_DEFS[_wd]
+        _is_dung = td_is_dungeon(T)
+        if _is_dung:
+            _dgw = td_dung_clamp(T.get('dungeon', 0))
+            _dsw = td_dung_stage_clamp(T.get('dstage', T.get('level', 1)))
+            _wline = '副本·%s 第%d/%d层 · %d/%d波 · 耐久%d · 经费+%d' % (TD_DUNGEONS[_dgw]['name'], _dsw, TD_DUNG_STAGES, T['wave'], T.get('maxwave', 10), int(max(0, T['base_hp'])), int(T.get('win_funds', 500)))
+        else:
+            _diw = td_diff_idx(T.get('diff', G.get('td_diff', 0)))
+            _wline = '%s·%s 第%d/%d关 · %d/%d波 · 耐久%d · 经费+%d' % (TD_DIFFS[_diw]['name'], _wdef['name'], T.get('level', 1), TD_LEVELS, T['wave'], T.get('maxwave', 10), int(max(0, T['base_hp'])), int(T.get('win_funds', 500)))
         cv.create_rectangle(286, 148, 954, 624, fill='#0b1219', outline='#ffe2a0', width=2)
         cv.create_text(620, 180, text='防线守住了！胜利！', fill='#ffe6a8', font=('Microsoft YaHei', 24, 'bold'))
-        cv.create_text(620, 207, text='%s 第%d/%d关 · %d/%d波 · 耐久%d · 经费+%d' % (_wdef['name'], T.get('level', 1), TD_LEVELS, T['wave'], T.get('maxwave', 10), int(max(0, T['base_hp'])), int(T.get('win_funds', 500))), fill='#ffe6a8', font=('Microsoft YaHei', 11, 'bold'))
+        cv.create_text(620, 207, text=_wline, fill='#ffe6a8', font=('Microsoft YaHei', 11, 'bold'))
         ch = T.get('chest')
         if not ch:
             ch = T['chest'] = td_make_chest(T.get('level', 1), _wd)
         stg = ch.get('stage', 0)
         rn = ch.get('rn', 0)
         _rwmsg = T.get('world_reward_msg')
+        _banner = '副本宝箱 · 10 连抽 · 首通奖励更丰厚' if _is_dung else '通关宝箱 · 10 连抽 · 时空越深奖励越好'
         if _rwmsg:
-            cv.create_text(620, 230, text=_rwmsg, fill='#ffe27a', font=('Microsoft YaHei', 11, 'bold'))
-            cv.create_text(620, 247, text='通关宝箱 · 10 连抽 · 时空越深奖励越好', fill='#ffd35a', font=('Microsoft YaHei', 9, 'bold'))
+            cv.create_text(620, 230, text=_rwmsg, fill='#ffe27a', font=('Microsoft YaHei', 10, 'bold'))
+            cv.create_text(620, 247, text=_banner, fill='#ffd35a', font=('Microsoft YaHei', 9, 'bold'))
         else:
-            cv.create_text(620, 234, text='通关宝箱 · 10 连抽 · 时空越深奖励越好', fill='#ffd35a', font=('Microsoft YaHei', 11, 'bold'))
+            cv.create_text(620, 234, text=_banner, fill='#ffd35a', font=('Microsoft YaHei', 11, 'bold'))
         for i, rw in enumerate(ch['rewards'][:10]):
             col = i % 5
             row = i // 5
@@ -11326,13 +11694,86 @@ def td_draw_game(T):
             cv.create_text(620, 550, text='点击跳过动画', fill='#eafff6', font=('Microsoft YaHei', 13, 'bold'))
         else:
             cv.create_text(620, 500, text='宝箱已入账：共获得 %d 碎片 · 当前碎片总数 %d' % (ch.get('total', 0), td_shard_total()), fill='#8fe37a', font=('Microsoft YaHei', 12, 'bold'))
-            _can_next = T.get('level', 1) < TD_LEVELS
-            _next_world = (not _can_next) and _wd < TD_WORLDS - 1
+            if _is_dung:
+                _can_next = _dgw < len(TD_DUNGEONS) - 1 or _dsw < TD_DUNG_STAGES
+                _next_lbl = ('下一层 ▶' if _dsw < TD_DUNG_STAGES else ('下一副本 ▶' if _dgw < len(TD_DUNGEONS) - 1 else '副本全通'))
+                _right_lbl = '返回副本'
+            else:
+                _can_next = T.get('level', 1) < TD_LEVELS
+                _next_world = (not _can_next) and _wd < TD_WORLDS - 1
+                _next_lbl = '下一关 ▶' if _can_next else ('下一时空 ▶' if _next_world else '全部通关')
+                _right_lbl = '返回主页'
             cv.create_rectangle(330, 524, 650, 576, fill='#3f8f78', outline='#6fb39f')
-            cv.create_text(490, 550, text=('下一关 ▶' if _can_next else ('下一时空 ▶' if _next_world else '全部通关')), fill='#eafff6', font=('Microsoft YaHei', 14, 'bold'))
+            cv.create_text(490, 550, text=_next_lbl, fill='#eafff6', font=('Microsoft YaHei', 14, 'bold'))
             cv.create_rectangle(690, 524, 910, 576, fill='#243447', outline='#5b6f86')
-            cv.create_text(800, 550, text='返回主页', fill='#dfe8f2', font=('Microsoft YaHei', 14, 'bold'))
-        cv.create_text(620, 604, text='碎片仅通过通关宝箱获得 · 升阶请前往图鉴', fill='#7f93aa', font=('Microsoft YaHei', 9))
+            cv.create_text(800, 550, text=_right_lbl, fill='#dfe8f2', font=('Microsoft YaHei', 14, 'bold'))
+        cv.create_text(620, 604, text=('副本首通奖励每层仅一次 · 碎片可前往图鉴升阶' if _is_dung else '碎片仅通过通关宝箱获得 · 升阶请前往图鉴'), fill='#7f93aa', font=('Microsoft YaHei', 9))
+
+
+def td_draw_dungeon(T):
+    cv = T['cv']
+    cv.delete('all')
+    td_ensure_prog()
+    cv.create_rectangle(0, 0, TD_W, TD_H, fill='#0d1420', outline='')
+    cv.create_rectangle(0, 0, TD_W, 80, fill='#150f22', outline='')
+    cv.create_rectangle(0, 78, TD_W, 80, fill='#6b4a9a', outline='')
+    cv.create_text(30, 38, anchor='w', text='副 本 挑 战', fill='#f0d5ff', font=('Microsoft YaHei', 26, 'bold'))
+    cv.create_text(280, 41, anchor='w', text='4 座副本 × 3 层 · 阶级固定 3~10 阶 · 首通得经费与随机碎片 · 重复挑战得通关经费与宝箱', fill='#c8b6e0', font=('Microsoft YaHei', 9, 'bold'))
+    cv.create_rectangle(1030, 19, 1210, 57, fill='#2a3550', outline='#6b7ba0', width=2)
+    cv.create_text(1120, 38, text='返回主页', fill='#dfe8f2', font=('Microsoft YaHei', 11, 'bold'))
+    dp = td_dung_prog_raw()
+    for dg, D in enumerate(TD_DUNGEONS):
+        x0, y0, x1, y1 = td_dung_card_rect(dg)
+        wdef = TD_WORLD_DEFS[D['world']]
+        clear = dp[dg]
+        done_all = clear >= TD_DUNG_STAGES
+        cv.create_rectangle(x0, y0, x1, y1, fill='#111c29', outline=('#c9a2ff' if done_all else '#3a5270'), width=(3 if done_all else 2))
+        cv.create_rectangle(x0, y0, x1, 176, fill=wdef['hdr'], outline='')
+        cv.create_rectangle(x0, 172, x1, 176, fill='#2f6a48', outline='')
+        cv.create_text(x0 + 16, y0 + 18, anchor='w', text='副本 %d' % (dg + 1), fill='#ffe27a', font=('Microsoft YaHei', 9, 'bold'))
+        cv.create_text(x0 + 16, y0 + 46, anchor='w', text=D['name'], fill='#ffffff', font=('Microsoft YaHei', 15, 'bold'))
+        cv.create_text(x0 + 16, y0 + 70, anchor='w', text='%s · 最高 %d 阶' % (D['sub'], D['tiers'][-1]), fill='#cfe4ff', font=('Microsoft YaHei', 8, 'bold'))
+        cv.create_text(x0 + 16, 188, anchor='nw', text=D['desc'], fill='#b8cde0', font=('Microsoft YaHei', 8), width=254, justify='left')
+        cv.create_rectangle(x0 + 12, 220, x1 - 12, 270, fill='#1b1428', outline='#7a5aa0', width=1)
+        cv.create_text(x0 + 20, 227, anchor='nw', text='副本规则', fill='#c9a2ff', font=('Microsoft YaHei', 8, 'bold'))
+        cv.create_text(x0 + 20, 244, anchor='nw', text='%s：%s' % (D['rule_name'], D['rule_desc']), fill='#ffe27a', font=('Microsoft YaHei', 9, 'bold'), width=246)
+        cv.create_text(x0 + 18, 286, anchor='w', text='敌军阶级：%s' % ' / '.join('%d阶' % q for q in D['tiers']), fill='#ffb066', font=('Microsoft YaHei', 9, 'bold'))
+        wr = td_world_rule(D['world'])
+        cv.create_text(x0 + 18, 306, anchor='w', text='场地特性：%s（%s）' % (wr['name'], wr['desc']), fill='#9fc3f0', font=('Microsoft YaHei', 8, 'bold'), width=250)
+        cv.create_text(x0 + 18, 331, anchor='w', text='通关进度 %d / %d' % (min(TD_DUNG_STAGES, clear), TD_DUNG_STAGES), fill=('#8fe37a' if done_all else '#cfe4ff'), font=('Microsoft YaHei', 9, 'bold'))
+        for st in range(1, TD_DUNG_STAGES + 1):
+            sx0, sy0, sx1, sy1 = td_dung_stage_rect(dg, st)
+            unl = td_dung_unlocked(dg, st)
+            done = clear >= st
+            if not unl:
+                fill, outline, c1 = '#141d28', '#2f3d4d', '#6c7d90'
+            elif done:
+                fill, outline, c1 = '#1f3a2c', '#6fb39f', '#bff0d0'
+            else:
+                fill, outline, c1 = wdef['hdr'], '#ffe27a', '#ffffff'
+            cv.create_rectangle(sx0, sy0, sx1, sy1, fill=fill, outline=outline, width=(3 if (unl and not done) else 2))
+            cv.create_text(sx0 + 12, sy0 + 17, anchor='w', text='第%d层 %s · %d阶' % (st, TD_DUNG_NAMES[st - 1], D['tiers'][st - 1]), fill=c1, font=('Microsoft YaHei', 11, 'bold'))
+            cv.create_text(sx1 - 10, sy0 + 17, anchor='e', text=('已通关' if done else ('可挑战' if unl else '未解锁')), fill=('#8fe37a' if done else ('#ffe27a' if unl else '#6c7d90')), font=('Microsoft YaHei', 8, 'bold'))
+            if unl:
+                _ft = '首通 经费+%d · 随机碎片×%d' % (D['funds'][st - 1], D['shards'][st - 1])
+            elif st > 1 and clear < st - 1:
+                _ft = '先通关本副本第 %d 层' % (st - 1)
+            else:
+                _ft = '先通关上一座副本第 3 层'
+            cv.create_text(sx0 + 12, sy0 + 39, anchor='w', text=_ft, fill=('#ffe2a0' if unl else '#6c7d90'), font=('Microsoft YaHei', 8, 'bold'))
+            if done:
+                _ft2 = '已领取首通 · 可重复挑战'
+            elif unl:
+                _ft2 = '首次通关后自动入账'
+            else:
+                _ft2 = '通关后解锁'
+            cv.create_text(sx0 + 12, sy0 + 62, anchor='w', text=_ft2, fill=('#8fe37a' if done else ('#9fc3f0' if unl else '#506173')), font=('Microsoft YaHei', 7))
+        cv.create_text(x0 + 16, 650, anchor='w', text=('副本全通 · 首通奖励已全部领取' if done_all else '重复通关：通关经费 + 10 连宝箱'), fill=('#8fe37a' if done_all else '#c9a25a'), font=('Microsoft YaHei', 8, 'bold'))
+        cv.create_text(x0 + 16, 672, anchor='w', text='层数越高：敌军阶级更高 · 通关经费与奖励更好', fill='#7f93aa', font=('Microsoft YaHei', 7))
+    if T.get('dung_msg'):
+        cv.create_text(620, 752, text=T['dung_msg'], fill='#ff9a8a', font=('Microsoft YaHei', 10, 'bold'))
+    else:
+        cv.create_text(620, 754, text='副本独立进度与首通奖励 · 解锁顺序：毒雾 → 熔炉 → 极夜 → 回廊 · 通关第 3 层解锁下一副本', fill='#8fa6bc', font=('Microsoft YaHei', 9, 'bold'))
 
 
 def td_draw_deck(T):
@@ -11423,15 +11864,24 @@ def td_draw_deck(T):
         lv_now = max(1, min(TD_LEVELS, int(T.get('level', 1) or 1)))
     except Exception:
         lv_now = 1
-    mw_now = td_world_maxwave(lv_now)
-    ens = td_level_enemy_types(lv_now, wd_now)
+    if td_is_dungeon(T):
+        _dgd = td_dung_clamp(T.get('dungeon', 0))
+        _dst = td_dung_stage_clamp(T.get('dstage', lv_now))
+        mw_now = td_dung_maxwave(_dgd, _dst)
+        ens = td_level_enemy_types(_dst, wd_now, mode='dungeon', dungeon=_dgd)
+        _ehdr = '本关敌人 · 副本·%s %d/%d层（%d波 %d阶）' % (TD_DUNGEONS[_dgd]['short'], _dst, TD_DUNG_STAGES, mw_now, td_dung_tier(T))
+    else:
+        _didx = td_diff_idx(T.get('diff', G.get('td_diff', 0)))
+        mw_now = td_world_maxwave(lv_now)
+        ens = td_level_enemy_types(lv_now, wd_now)
+        _ehdr = '本关敌人 · %s·%s %d/%d（%d波 %s）' % (TD_DIFFS[_didx]['name'], td_world_short(wd_now), lv_now, TD_LEVELS, mw_now, TD_DIFFS[_didx]['tier_text'])
     cv.create_rectangle(22, 122, 1218, 165, fill='#12263a', outline='#3a6a8a', width=1)
-    cv.create_text(36, 143, anchor='w', text='本关敌人 · %s 第%d/%d关（%d波）' % (TD_WORLD_DEFS[wd_now]['name'], lv_now, TD_LEVELS, mw_now), fill='#ffe27a', font=('Microsoft YaHei', 10, 'bold'))
+    cv.create_text(36, 143, anchor='w', text=_ehdr, fill='#ffe27a', font=('Microsoft YaHei', 9, 'bold'))
     _n = max(1, len(ens))
-    _step = min(118, max(74, int(900 / _n)))
+    _step = min(96, max(74, int(790 / _n)))
     for ei, et in enumerate(ens):
         E = TD_ENEMIES[et]
-        ex = 210 + ei * _step
+        ex = 345 + ei * _step
         td_draw_soldier(cv, ex, 145, TD_ETYPE.get(et, 'rifle'), 'E', 1.05, -1, False)
         cv.create_text(ex + 22, 143, anchor='w', text=E['name'], fill=('#ff8a8a' if et == 'boss' else '#e8f2ff'), font=('Microsoft YaHei', 9, 'bold'))
     cv.create_text(1210, 143, anchor='e', text='共 %d 类敌军' % len(ens), fill='#9fc8e8', font=('Microsoft YaHei', 8, 'bold'))
@@ -11439,7 +11889,14 @@ def td_draw_deck(T):
     _names = ' / '.join(TD_DEFS[k]['name'] for k in dk)
     cv.create_text(620, 612, text='当前卡组 %d / %d：%s' % (len(dk), dmx, _names), fill='#ffe2a0', font=('Microsoft YaHei', 11, 'bold'))
     _rule = td_world_rule(wd_now)
-    cv.create_text(620, 634, text='时空特性：%s（%s） · 强度：白 < 绿 < 蓝 < 紫 < 橙 · 滚轮或拖动滑动条浏览已解锁 %d 种设施' % (_rule['name'], _rule['desc'], len(avail)), fill='#8fd0a0', font=('Microsoft YaHei', 8))
+    if td_is_dungeon(T):
+        _dgd2 = td_dung_clamp(T.get('dungeon', 0))
+        _dD2 = TD_DUNGEONS[_dgd2]
+        _rline = '副本规则：%s（%s） · 场地特性：%s（%s） · 滚轮浏览已解锁 %d 种设施' % (_dD2['rule_name'], _dD2['rule_desc'], _rule['name'], _rule['desc'], len(avail))
+    else:
+        _didx2 = td_diff_idx(T.get('diff', G.get('td_diff', 0)))
+        _rline = '%s主线（%s） · 时空特性：%s（%s） · 强度：白<绿<蓝<紫<橙 · 滚轮浏览 %d 种设施' % (TD_DIFFS[_didx2]['name'], TD_DIFFS[_didx2]['tier_text'], _rule['name'], _rule['desc'], len(avail))
+    cv.create_text(620, 634, text=_rline, fill='#8fd0a0', font=('Microsoft YaHei', 8))
     if T.get('deck_msg'):
         cv.create_text(620, 658, text=T['deck_msg'], fill='#ff9a8a', font=('Microsoft YaHei', 10, 'bold'))
     cv.create_rectangle(480, 682, 760, 738, fill='#2f7a5a', outline='#9be37a', width=2)
@@ -11576,12 +12033,14 @@ def td_draw_home(T):
     td_ensure_prog()
     _wd = td_world_clamp(G.get('td_world', 0))
     _wdef = TD_WORLD_DEFS[_wd]
-    _cl = td_world_prog_raw()[_wd]
+    _di = td_diff_idx()
+    _dinfo = TD_DIFFS[_di]
+    _cl = td_world_prog_raw(_di)[_wd]
     _unl = min(TD_LEVELS, _cl + 1)
     _rkind = _wdef['reward']
     _rname = TD_DEFS[_rkind]['name']
     _rcol = TD_RARITY_COL.get(TD_RARITY.get(_rkind, 1), '#ffd35a')
-    _rgot = td_world_reward_claimed(_wd)
+    _rgot = td_world_reward_claimed(_wd, _di)
     _lp = _wdef['lawn']
     cv.create_rectangle(0, 0, TD_W, TD_H, fill='#0d1a24', outline='')
     cv.create_rectangle(0, 0, TD_W, 300, fill=_wdef['hdr'], outline='')
@@ -11598,7 +12057,7 @@ def td_draw_home(T):
                 cv.create_rectangle(c * 108, y0, c * 108 + 108, y0 + 96, fill=col[1], outline='')
     cv.create_text(620, 82, text='塔 防 防 线', fill='#ffe27a', font=('Microsoft YaHei', 54, 'bold'))
     cv.create_text(620, 142, text='烽火江山 · PVZ式升阶塔防', fill='#cfe4ff', font=('Microsoft YaHei', 17, 'bold'))
-    cv.create_text(620, 174, text='%d 种防御卡 · 10 主线时空 × 25 关 · 设施产出军费 · 能量石开大 · 图鉴升阶' % len(TD_CARDS), fill='#9fc3f0', font=('Microsoft YaHei', 11))
+    cv.create_text(620, 174, text='%d 种防御卡 · 10 时空 × 25 关（简单/困难）· 副本挑战 · 设施产出军费 · 图鉴升阶' % len(TD_CARDS), fill='#9fc3f0', font=('Microsoft YaHei', 11))
     cv.create_rectangle(236, 202, 446, 250, fill='#1f3348', outline='#5b7b99', width=2)
     cv.create_text(341, 226, text='◀ 上一时空', fill='#ffe2a0', font=('Microsoft YaHei', 13, 'bold'))
     cv.create_text(620, 217, text='第 %d / %d 时空 · %s' % (_wd + 1, TD_WORLDS, _wdef['name']), fill='#ffffff', font=('Microsoft YaHei', 18, 'bold'))
@@ -11606,12 +12065,21 @@ def td_draw_home(T):
     cv.create_rectangle(794, 202, 1004, 250, fill='#1f3348', outline='#5b7b99', width=2)
     cv.create_text(899, 226, text='下一时空 ▶', fill='#ffe2a0', font=('Microsoft YaHei', 13, 'bold'))
     cv.create_rectangle(340, 257, 900, 292, fill='#10202e', outline=_rcol, width=1)
+    _diffword = '困难' if _di == 1 else '时空'
     if _rgot:
-        cv.create_text(620, 268, text='第12关时空奖励：%s（已领取）' % _rname, fill='#8fe37a', font=('Microsoft YaHei', 8, 'bold'))
+        cv.create_text(620, 268, text='第12关%s奖励：%s（已领取）' % (_diffword, _rname), fill='#8fe37a', font=('Microsoft YaHei', 8, 'bold'))
     else:
-        cv.create_text(620, 268, text='第12关通关奖励：%s（未领取 · 已通关 %d/%d）' % (_rname, _cl, TD_WORLD_LEVELS), fill=_rcol, font=('Microsoft YaHei', 8, 'bold'))
+        cv.create_text(620, 268, text='第12关%s奖励：%s（未领取 · 已通关 %d/%d）' % (_diffword, _rname, _cl, TD_WORLD_LEVELS), fill=_rcol, font=('Microsoft YaHei', 8, 'bold'))
     _rule = td_world_rule(_wd)
     cv.create_text(620, 283, text='时空特性：%s · %s' % (_rule['name'], _rule['desc']), fill='#ffe6a8', font=('Microsoft YaHei', 8, 'bold'))
+    cv.create_text(372, 325, anchor='e', text='主线难度', fill='#cfe4ff', font=('Microsoft YaHei', 9, 'bold'))
+    for _dii in (0, 1):
+        _dx0, _dx1 = ((390, 600) if _dii == 0 else (620, 830))
+        _dact = (_dii == _di)
+        _dfill = ('#2f6a3c' if _dii == 0 else '#7a3024') if _dact else '#152536'
+        _dout = ('#9be37a' if _dii == 0 else '#ffb066') if _dact else '#3a5270'
+        cv.create_rectangle(_dx0, 306, _dx1, 344, fill=_dfill, outline=_dout, width=(3 if _dact else 2))
+        cv.create_text((_dx0 + _dx1) / 2, 325, text=('简单 · 敌军1阶' if _dii == 0 else '困难 · 敌军2-4阶'), fill=('#ffffff' if _dact else '#9fc3f0'), font=('Microsoft YaHei', 11, 'bold'))
     # showcase soldiers standing on lawn
     demo = [('mg', 0.2), ('mortar', 0.5), ('sniper', 0.8), ('rifle', 1.1), ('dao', 1.4), ('warship', 1.7), ('mg', 2.0)]
     for i, (tp, ph) in enumerate(demo):
@@ -11628,6 +12096,8 @@ def td_draw_home(T):
     cv.create_text(620, 598, text='开 始 防 守', fill='#ffffff', font=('Microsoft YaHei', 28, 'bold'))
     cv.create_rectangle(470, 656, 770, 710, fill='#c9862e', outline='#ffe2a0', width=3)
     cv.create_text(620, 683, text='图 鉴', fill='#fff6dc', font=('Microsoft YaHei', 22, 'bold'))
+    cv.create_rectangle(810, 656, 1040, 710, fill='#4a2f6b', outline='#c9a2ff', width=3)
+    cv.create_text(925, 683, text='副 本 挑 战', fill='#f3e8ff', font=('Microsoft YaHei', 18, 'bold'))
     cv.create_rectangle(30, 20, 170, 56, fill='#1f3348', outline='#5b7b99')
     cv.create_text(100, 38, text='返回主界面', fill='#dfe8f2', font=('Microsoft YaHei', 11, 'bold'))
     _son = td_set_get('sfx') > 0
@@ -11644,10 +12114,10 @@ def td_draw_home(T):
     cv.create_rectangle(1120, 16, 1224, 52, fill='#7a4a1a', outline='#ffd35a', width=2)
     cv.create_text(1172, 34, text='合 成', fill='#fff2d0', font=('Microsoft YaHei', 11, 'bold'))
     tot = sum(td_level(k) for k in TD_CARDS)
-    cv.create_text(620, 730, text='%s 已通关 %d/%d 关 · 开局军费 %d（基础 %d/%d）· 碎片总数 %d · 永久升阶总星数 %d/%d' % (_wdef['name'], _cl, TD_WORLD_LEVELS, td_start_gold() + td_world_gold_bonus(_wd), td_start_gold(), TD_START_GOLD_CAP, td_shard_total(), tot, len(TD_CARDS) * TD_MAXSTAR), fill='#c9a25a', font=('Microsoft YaHei', 9, 'bold'))
+    cv.create_text(620, 730, text='%s %s 已通关 %d/%d 关 · 开局军费 %d（基础 %d/%d）· 碎片总数 %d · 永久升阶总星数 %d/%d' % (_dinfo['name'], _wdef['name'], _cl, TD_WORLD_LEVELS, td_start_gold() + td_world_gold_bonus(_wd), td_start_gold(), TD_START_GOLD_CAP, td_shard_total(), tot, len(TD_CARDS) * TD_MAXSTAR), fill='#c9a25a', font=('Microsoft YaHei', 9, 'bold'))
     if T.get('home_msg'):
         cv.create_text(620, 748, text=T['home_msg'], fill='#ffd884', font=('Microsoft YaHei', 9, 'bold'))
-    cv.create_text(620, 764, text='10 时空 × 25 关 · 每时空第12关解锁专属防御设施 · 通关宝箱10连抽 · 主页合成三合一 · 升阶（★1:10 ★2:30 ★3:50 ★4:80 ★5:100）', fill='#8fd0a0', font=('Microsoft YaHei', 8))
+    cv.create_text(620, 764, text='10 时空 × 25 关（简单/困难）· 每时空第12关奖励防御设施 · 4 副本 × 3 层 · 通关宝箱10连抽 · 主页合成三合一 · 升阶（★1:10 ★2:30 ★3:50 ★4:80 ★5:100）', fill='#8fd0a0', font=('Microsoft YaHei', 8))
 
 
 def td_draw_gacha(T):
@@ -12814,6 +13284,24 @@ def td_click(T, x, y):
     if scr == 'home':
         td_ensure_prog()
         _wsel = td_world_clamp(G.get('td_world', 0))
+        if 390 <= x <= 600 and 306 <= y <= 344:
+            if td_diff_idx() != 0:
+                G['td_diff'] = 0
+                td_ensure_prog()
+                T['sel_level'] = td_world_unlocked(_wsel)
+                T['home_msg'] = '主线难度已切换：简单（敌军仅 1 阶）'
+            T['last'] = time.time()
+            td_draw_home(T)
+            return
+        if 620 <= x <= 830 and 306 <= y <= 344:
+            if td_diff_idx() != 1:
+                G['td_diff'] = 1
+                td_ensure_prog()
+                T['sel_level'] = td_world_unlocked(_wsel)
+                T['home_msg'] = '主线难度已切换：困难（敌军 2-4 阶大幅加强）'
+            T['last'] = time.time()
+            td_draw_home(T)
+            return
         if 430 <= x <= 810 and 560 <= y <= 636:
             _unl = td_world_unlocked(_wsel)
             T['home_msg'] = None
@@ -12854,6 +13342,12 @@ def td_click(T, x, y):
             T['last'] = time.time()
             td_demo_init(T)
             td_draw_codex(T)
+        elif 800 <= x <= 1040 and 656 <= y <= 710:
+            T['screen'] = 'dungeon'
+            T['dung_sel'] = 0
+            T['dung_msg'] = None
+            T['last'] = time.time()
+            td_draw_dungeon(T)
         elif 190 <= x <= 380 and 16 <= y <= 52:
             td_set_toggle('sfx')
             td_snd('click', 0.0)
@@ -12882,6 +13376,33 @@ def td_click(T, x, y):
         elif 30 <= x <= 170 and 20 <= y <= 56:
             td_close()
         return
+    if scr == 'dungeon':
+        td_ensure_prog()
+        if 1030 <= x <= 1210 and 19 <= y <= 57:
+            T['screen'] = 'home'
+            T['dung_msg'] = None
+            T['last'] = time.time()
+            td_draw_home(T)
+            return
+        for _dg in range(len(TD_DUNGEONS)):
+            for _st in range(1, TD_DUNG_STAGES + 1):
+                sx0, sy0, sx1, sy1 = td_dung_stage_rect(_dg, _st)
+                if sx0 <= x <= sx1 and sy0 <= y <= sy1:
+                    if td_dung_unlocked(_dg, _st):
+                        T['dung_sel'] = _dg
+                        T['dung_msg'] = None
+                        T['last'] = time.time()
+                        td_reset(T, _st, world=TD_DUNGEONS[_dg]['world'], dungeon=_dg, dstage=_st, mode='dungeon')
+                    else:
+                        if _st > 1 and td_dung_prog_raw()[_dg] < _st - 1:
+                            _m = '第 %d 层未解锁：请先通关本副本第 %d 层' % (_st, _st - 1)
+                        else:
+                            _m = '副本 %d 未解锁：请先通关副本 %d 第 %d 层' % (_dg + 1, _dg, TD_DUNG_STAGES)
+                        T['dung_msg'] = _m
+                        T['last'] = time.time()
+                        td_draw_dungeon(T)
+                    return
+        return
     if scr == 'deck':
         td_ensure_prog()
         dmx = td_deck_max()
@@ -12891,6 +13412,8 @@ def td_click(T, x, y):
             dk = list(avail[:dmx])
         _sc = max(0, int(T.get('deck_scroll', 0) or 0))
         for i, kind in enumerate(avail):
+            if y < 176 or y > 592:
+                break
             cx, cy = td_deck_card_cell(i, _sc)
             if cy + TD_DECK_CH < 176 or cy > 592:
                 continue
@@ -13134,34 +13657,65 @@ def td_click(T, x, y):
             td_chest_finish(T)
             return
         if 330 <= x <= 650 and 524 <= y <= 576:
-            _lv = int(T.get('level', 1) or 1)
-            if _lv < TD_LEVELS:
-                td_reset(T, _lv + 1, world=_wd)
-            elif _wd < TD_WORLDS - 1:
-                G['td_world'] = _wd + 1
-                td_ensure_prog()
-                T['home_msg'] = None
-                td_reset(T, 1, world=_wd + 1)
+            if td_is_dungeon(T):
+                _dgw = td_dung_clamp(T.get('dungeon', 0))
+                _dsw = td_dung_stage_clamp(T.get('dstage', T.get('level', 1)))
+                if _dsw < TD_DUNG_STAGES:
+                    td_reset(T, _dsw + 1, world=TD_DUNGEONS[_dgw]['world'], dungeon=_dgw, dstage=_dsw + 1, mode='dungeon')
+                elif _dgw < len(TD_DUNGEONS) - 1:
+                    td_reset(T, 1, world=TD_DUNGEONS[_dgw + 1]['world'], dungeon=_dgw + 1, dstage=1, mode='dungeon')
+                else:
+                    T['screen'] = 'dungeon'
+                    T['dung_sel'] = _dgw
+                    T['dung_msg'] = '全部副本已通关！'
+                    T['last'] = time.time()
+                    td_draw_dungeon(T)
+            else:
+                _lv = int(T.get('level', 1) or 1)
+                if _lv < TD_LEVELS:
+                    td_reset(T, _lv + 1, world=_wd, mode='main')
+                elif _wd < TD_WORLDS - 1:
+                    G['td_world'] = _wd + 1
+                    td_ensure_prog()
+                    T['home_msg'] = None
+                    td_reset(T, 1, world=_wd + 1, mode='main')
+                else:
+                    G['td_world'] = _wd
+                    T['screen'] = 'home'
+                    T['sel_level'] = TD_LEVELS
+                    td_draw_home(T)
+        elif 690 <= x <= 910 and 524 <= y <= 576:
+            if td_is_dungeon(T):
+                T['screen'] = 'dungeon'
+                T['dung_sel'] = td_dung_clamp(T.get('dungeon', 0))
+                T['last'] = time.time()
+                td_draw_dungeon(T)
             else:
                 G['td_world'] = _wd
                 T['screen'] = 'home'
-                T['sel_level'] = TD_LEVELS
+                T['sel_level'] = td_world_unlocked(_wd)
                 td_draw_home(T)
-        elif 690 <= x <= 910 and 524 <= y <= 576:
-            G['td_world'] = _wd
-            T['screen'] = 'home'
-            T['sel_level'] = td_world_unlocked(_wd)
-            td_draw_home(T)
         return
     if T['state'] == 'lose':
         if 370 <= x <= 570 and 395 <= y <= 445:
-            td_reset(T, T.get('level', 1))
+            if td_is_dungeon(T):
+                _dgl = td_dung_clamp(T.get('dungeon', 0))
+                _dsl = td_dung_stage_clamp(T.get('dstage', T.get('level', 1)))
+                td_reset(T, _dsl, world=TD_DUNGEONS[_dgl]['world'], dungeon=_dgl, dstage=_dsl, mode='dungeon')
+            else:
+                td_reset(T, T.get('level', 1), world=T.get('world', G.get('td_world', 0)), mode='main')
         elif 680 <= x <= 850 and 395 <= y <= 445:
-            _wd = td_world_clamp(T.get('world', G.get('td_world', 0)))
-            G['td_world'] = _wd
-            T['screen'] = 'home'
-            T['sel_level'] = td_world_unlocked(_wd)
-            td_draw_home(T)
+            if td_is_dungeon(T):
+                T['screen'] = 'dungeon'
+                T['dung_sel'] = td_dung_clamp(T.get('dungeon', 0))
+                T['last'] = time.time()
+                td_draw_dungeon(T)
+            else:
+                _wd = td_world_clamp(T.get('world', G.get('td_world', 0)))
+                G['td_world'] = _wd
+                T['screen'] = 'home'
+                T['sel_level'] = td_world_unlocked(_wd)
+                td_draw_home(T)
         return
     if y <= 44:
         if 700 <= x <= 858 and T.get('state') == 'prep' and int(T.get('wave', 1)) == 1:
@@ -13179,11 +13733,17 @@ def td_click(T, x, y):
         elif 1110 <= x <= 1230:
             if T.get('state') in ('prep', 'fight'):
                 td_save_battle(T)
-            _wd = td_world_clamp(T.get('world', G.get('td_world', 0)))
-            G['td_world'] = _wd
-            T['screen'] = 'home'
-            T['sel_level'] = td_world_unlocked(_wd)
-            td_draw_home(T)
+            if td_is_dungeon(T):
+                T['screen'] = 'dungeon'
+                T['dung_sel'] = td_dung_clamp(T.get('dungeon', 0))
+                T['last'] = time.time()
+                td_draw_dungeon(T)
+            else:
+                _wd = td_world_clamp(T.get('world', G.get('td_world', 0)))
+                G['td_world'] = _wd
+                T['screen'] = 'home'
+                T['sel_level'] = td_world_unlocked(_wd)
+                td_draw_home(T)
         return
     if 44 < y < 140:
         _bdeck = T.get('deck') or TD_CARDS
@@ -13282,22 +13842,40 @@ def td_tick():
             T['alive'] = False
 
 
-def td_reset(T, level=None, world=None):
+def td_reset(T, level=None, world=None, dungeon=None, dstage=None, mode=None):
     td_ensure_prog()
-    if world is None:
-        world = T.get('world', G.get('td_world', 0))
-    world = td_world_clamp(world)
-    if level is None:
-        level = int(T.get('level', 1))
-    level = max(1, min(TD_LEVELS, int(level)))
-    G['td_world'] = world
+    if mode is None:
+        mode = 'main'
+    if mode == 'dungeon':
+        dg = td_dung_clamp(dungeon if dungeon is not None else T.get('dungeon', 0))
+        st = td_dung_stage_clamp(dstage if dstage is not None else (level if level is not None else T.get('dstage', 1)))
+        if world is None:
+            world = TD_DUNGEONS[dg]['world']
+        world = td_world_clamp(world)
+        level = st
+        maxwave = td_dung_maxwave(dg, st)
+        _sel = int(T.get('sel_level', 1) or 1)
+    else:
+        mode = 'main'
+        dg = 0
+        st = 1
+        if world is None:
+            world = T.get('world', G.get('td_world', 0))
+        world = td_world_clamp(world)
+        if level is None:
+            level = int(T.get('level', 1))
+        level = max(1, min(TD_LEVELS, int(level)))
+        maxwave = td_world_maxwave(level)
+        _sel = level
+        G['td_world'] = world
     if T.get('job'):
         try:
             T['win'].after_cancel(T['job'])
         except Exception:
             pass
     T.update({'gold': td_start_gold() + td_world_gold_bonus(world), 'base_hp': 100, 'wave': 1, 'state': 'prep', 'prep_t': 10.0, 'spawns': [], 'spawn_t': 0.0,
-              'level': level, 'world': world, 'maxwave': td_world_maxwave(level), 'sel_level': level, 'world_reward_msg': None,
+              'level': level, 'world': world, 'maxwave': maxwave, 'sel_level': _sel, 'world_reward_msg': None,
+              'mode': mode, 'dungeon': dg, 'dstage': st, 'diff': td_diff_idx(),
               'enemies': [], 'defs': [], 'soldiers': [], 'projs': [], 'fx': [], 'occ': {}, 'seq': 1,
               'sel_card': None, 'sel_def': 0, 'gold_t': 0.0, 't': 0.0, 'speed': 1, 'last': time.time(),
               'coins': [], 'charge': min(td_energy_max(), td_world_start_energy(world)), 'cmd_t': 0.0, 'ult_queue': [], 'cds': {}, 'chest': None, 'screen': 'game',
@@ -13305,7 +13883,8 @@ def td_reset(T, level=None, world=None):
               'deck': list(G.get('td_deck') or TD_CARDS[:TD_DECK_BASE]), 'deck_msg': None, 'deck_from': None,
               'deck_scroll': 0, 'codex_scroll': 0, 'enemy_scroll': 0, 'scroll_drag': False,
               'drag_energy': False, 'drag_xy': None, 'win_funds': 0, 'gacha_res': [], 'gacha_msg': None, 'shop_msg': None, 'synth_pick': [], 'synth_last': None, 'synth_msg': None, 'synth_scroll': 0, 'jam_t': 0.0, 'speed_boost_t': 0.0})
-    G['td_prog'] = td_world_unlocked(world)
+    if mode != 'dungeon':
+        G['td_prog'] = td_world_unlocked(world)
     td_draw_game(T)
     T['job'] = T['win'].after(33, td_tick)
 
@@ -13351,7 +13930,8 @@ def td_open():
         td_ensure_prog()
         _wd0 = td_world_clamp(G.get('td_world', 0))
         TD.update({'win': win, 'cv': cv, 'alive': True, 'job': None, 't': 0.0, 'screen': 'home', 'codex_tab': 0,
-                   'sel_level': td_world_unlocked(_wd0), 'gacha_res': [], 'gacha_msg': None, 'shop_msg': None})
+                   'sel_level': td_world_unlocked(_wd0), 'gacha_res': [], 'gacha_msg': None, 'shop_msg': None,
+                   'mode': 'main', 'dungeon': 0, 'dstage': 1, 'dung_sel': 0, 'dung_msg': None})
         _auto = td_load_battle(TD) if td_battle_has() else False
         if _auto:
             if not TD.get('job'):

@@ -1,15 +1,15 @@
 {
   "game": "fhjs",
-  "ver": "3.82",
+  "ver": "3.83",
   "date": "2026-12-24",
-  "notes": "修复云端更新点击无提示/无响应：检查与下载改为线程安全队列并弹窗反馈，新增多线路更新源与下载镜像；已是最新版本时不再误重启。",
-  "url": "https://github.com/aohu20/fenghuo-jiangshan/releases/download/v3.82/fenghuo_jiangshan.py",
+  "notes": "每阶敌人大幅加强（血量/火力/特殊能力/击杀经费）；新增4个副本×3层（毒雾试验场、钢铁熔炉、极夜哨站、终焉回廊，独立进度与首通奖励）；主线拆分简单/困难（简单仅1阶，困难仅2-4阶，独立进度与第12关奖励）；修复选卡页卡片点击遮挡。",
+  "url": "https://github.com/aohu20/fenghuo-jiangshan/releases/download/v3.83/fenghuo_jiangshan.py",
   "mirrors": [
     "https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@main/fenghuo_jiangshan.py",
     "https://ghproxy.net/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py",
     "https://gh-proxy.com/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py",
     "https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py"
   ],
-  "sha256": "81115a379a063dc86b7e039c2efbcea893cb73f313bb47b500a8b6f91b8fba9b",
-  "size": 631574
+  "sha256": "8ab6fef2fa1a1b3cc02292b6b2340c87cca1790235cd99ce276aff05c5d88553",
+  "size": 660358
 }
