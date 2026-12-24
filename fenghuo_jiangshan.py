@@ -16,6 +16,7 @@ import sys
 import tempfile
 import wave
 import struct
+import colorsys
 import tkinter as tk
 import tkinter.font as tkfont
 try:
@@ -31,11 +32,11 @@ RIVER_Y0, RIVER_Y1 = 292, 388
 RIVER_BX0, RIVER_BX1 = 560, 730
 
 LEGION_CAP = 200
-VER = '3.88'
+VER = '3.89'
 UPDATE_TOPIC = 'fhjs-update-k9m2x7'
 UPDATE_MANIFEST_URL = 'https://ntfy.sh/' + UPDATE_TOPIC + '/json?poll=1&since=all'
 UPDATE_SOURCES = [
-    'https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@3.88/update.json',
+    'https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@3.89/update.json',
     'https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/update.json',
     'https://ghproxy.net/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/update.json',
     'https://gh-proxy.com/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/update.json',
@@ -8539,6 +8540,18 @@ def td_grant_world_reward(w=None, diff=None):
             'msg': '%s：%s已拥有，转化为碎片×10！' % (pfx, nm)}
 
 
+def td_prog_need_ensure():
+    if (not G.get('td_unlock_v2')) or (not isinstance(G.get('td_level'), dict)) or len(G['td_level']) < len(TD_CARDS):
+        return True
+    if (not isinstance(G.get('td_shards_by'), dict)) or len(G['td_shards_by']) < len(TD_CARDS):
+        return True
+    for _k in ('td_world_prog', 'td_world_rewards', 'td_world_prog_hard', 'td_world_rewards_hard',
+               'td_world_prog_expert', 'td_world_rewards_expert', 'td_expert_medals'):
+        if not isinstance(G.get(_k), list):
+            return True
+    return False
+
+
 def td_ensure_prog():
     if not isinstance(G.get('td_shards_by'), dict):
         old = int(G.get('td_shards', 0) or 0)
@@ -8779,7 +8792,8 @@ def td_skin_owned(kind, idx=None):
 
 
 def td_skin_worn_idx(kind):
-    td_ensure_prog()
+    if (not G.get('td_unlock_v2')) or (not isinstance(G.get('td_level'), dict)) or len(G['td_level']) < len(TD_CARDS) or (not isinstance(G.get('td_shards_by'), dict)):
+        td_ensure_prog()
     if kind not in TD_CARDS:
         return -1
     _w = int((G.get('td_skin_worn') or {}).get(kind, 0) or 0)
@@ -8812,7 +8826,17 @@ _TD_TRAIL_CACHE = {}
 def td_skin_trail(kind):
     wi = td_skin_worn_idx_fast(kind)
     if wi < 0:
-        return None
+        _nm = TD_NEW_META.get(kind)
+        if _nm is None:
+            return None
+        _nk = ('new', kind)
+        _nc = _TD_TRAIL_CACHE.get(_nk)
+        if _nc is not None:
+            return _nc
+        _base = _nm['col']
+        _nc = (td_col_mix(_base, '#0a1018', 0.55), _nm['acc'], td_col_mix(_nm['alt'], '#ffffff', 0.35))
+        _TD_TRAIL_CACHE[_nk] = _nc
+        return _nc
     _key = (kind, wi, int((G.get('td_skin_worn') or {}).get(kind, 0) or 0), int((G.get('td_skins_by') or {}).get(kind, 0) or 0))
     _c = _TD_TRAIL_CACHE.get(_key)
     if _c is not None:
@@ -8932,8 +8956,11 @@ def td_shop_do(T, kind, idx=0):
 
 
 def td_shard_get(kind):
-    td_ensure_prog()
-    return int(G['td_shards_by'].get(kind, 0))
+    _sb = G.get('td_shards_by')
+    if not isinstance(_sb, dict) or len(_sb) < len(TD_CARDS) or not G.get('td_unlock_v2'):
+        td_ensure_prog()
+        _sb = G['td_shards_by']
+    return int(_sb.get(kind, 0))
 
 
 def td_shard_add(kind, n):
@@ -8955,7 +8982,8 @@ def td_shard_try_pay(kind, n):
 
 
 def td_shard_total():
-    td_ensure_prog()
+    if td_prog_need_ensure():
+        td_ensure_prog()
     return sum(G['td_shards_by'].values())
 
 
@@ -9545,10 +9573,11 @@ def td_onegun_fire(T, d, mult=1.0, consume=True, txt='重炮发射！'):
     if not targets:
         targets = [(alive[0], 1.0)]
     _sl = 1.5 if st >= 5 else _sks
+    _psrc = kind if kind in TD_NEW_META else 'onegun'
     for ti, (e, k) in enumerate(targets):
         T['projs'].append({'x0': e['x'] + random.uniform(-20, 20), 'y0': -80.0, 'x1': e['x'], 'y1': e['y'], 't': 0.0,
                            'dur': 0.6 + 0.05 * ti, 'arc': 0.0, 'missile': True,
-                           'hitdmg': dmg * k, 'splash': spl, 'tg': e, 'src': 'onegun',
+                           'hitdmg': dmg * k, 'splash': spl, 'tg': e, 'src': _psrc,
                            'slow': _sl, 'ice': (st >= 5)})
     x, y = d['x'], d['y']
     td_fx(T, 'ring', x, y, txt, 0.6, 60.0)
@@ -10185,6 +10214,7 @@ def td_update(T, dt):
             if _dd is not None:
                 td_cast_ult(T, _dd)
     for d in T['defs']:
+        _p0 = len(T['projs'])
         D = TD_DEFS[d['kind']]
         _dk = td_arch(d['kind'])
         if _dk == 'trap':
@@ -10452,6 +10482,12 @@ def td_update(T, dt):
                             o['shp'] = min(_hcap, float(o.get('shp', 0.0) or 0.0) + _hcap * 0.2)
                     T['base_hp'] = min(100, T['base_hp'] + 2)
                     td_fx(T, 'text', d['x'], d['y'] - 34, '战场复活！护盾充能！', 1.0)
+        _rk0 = d['kind']
+        if _rk0 in TD_NEW_META:
+            for _pj in T['projs'][_p0:]:
+                _ps = _pj.get('src')
+                if _ps is None or _ps == _dk:
+                    _pj['src'] = _rk0
     for sd in T['soldiers']:
         if sd['hp'] <= 0:
             continue
@@ -10908,7 +10944,520 @@ def td_col_mix(a, b, t):
         return a
 
 
-def td_draw_base_fac(cv, kind, x, y, flash=False, s=1.0, pal=None):
+def td_draw_new_trail(cv, kind, qx, qy, px, py, sc=1.0):
+    meta = TD_NEW_META.get(kind)
+    if not meta:
+        return
+    acc = meta['acc']
+    alt = meta['alt']
+    pat = int(meta.get('trail', 0)) % 5
+    dx, dy = px - qx, py - qy
+    dd = math.hypot(dx, dy)
+    if dd < 1.0:
+        return
+    ux, uy = dx / dd, dy / dd
+    nx, ny = -uy, ux
+    w = max(1, int(round(2.0 * sc)))
+    if pat == 0:
+        for k, rr in ((0.25, 3.0), (0.55, 2.4), (0.85, 1.8)):
+            tx, ty = qx + dx * k, qy + dy * k
+            r = rr * sc
+            cv.create_oval(tx - r, ty - r, tx + r, ty + r, fill=acc, outline='')
+    elif pat == 1:
+        off = 4.0 * sc
+        for sg in (-1, 1):
+            cv.create_line(qx + nx * off * sg, qy + ny * off * sg, px + nx * off * sg, py + ny * off * sg, fill=acc, width=w, capstyle='round')
+            cv.create_line(qx + nx * (off + 2.2 * sc) * sg, qy + ny * (off + 2.2 * sc) * sg, px + nx * (off + 2.2 * sc) * sg, py + ny * (off + 2.2 * sc) * sg, fill=alt, width=1, capstyle='round')
+    elif pat == 2:
+        for k in (0.45, 0.78):
+            tx, ty = qx + dx * k, qy + dy * k
+            a = 5.0 * sc
+            cv.create_line(tx - ux * a + nx * a, ty - uy * a + ny * a, tx, ty, fill=acc, width=w, capstyle='round')
+            cv.create_line(tx - ux * a - nx * a, ty - uy * a - ny * a, tx, ty, fill=acc, width=w, capstyle='round')
+    elif pat == 3:
+        for k in (0.35, 0.62, 0.88):
+            tx, ty = qx + dx * k, qy + dy * k
+            a = 4.5 * sc
+            for sg in (-1, 1):
+                cv.create_line(tx, ty, tx + nx * a * sg + ux * a * 0.5, ty + ny * a * sg + uy * a * 0.5, fill=(acc if sg > 0 else alt), width=w)
+    else:
+        for k, rr in ((0.35, 4.2), (0.72, 3.0)):
+            tx, ty = qx + dx * k, qy + dy * k
+            a = rr * sc
+            cv.create_polygon(tx, ty - a, tx + a, ty, tx, ty + a, tx - a, ty, fill='', outline=acc, width=w)
+    cv.create_oval(px - 2.2 * sc, py - 2.2 * sc, px + 2.2 * sc, py + 2.2 * sc, fill=alt, outline=acc, width=1)
+
+
+_TD_COMPACT_CACHE = {}
+
+
+def td_compact_prims(kind, flash=False, pal=None, level=1):
+    meta = TD_NEW_META.get(kind)
+    if meta is None:
+        return []
+    arch = TD_ARCH.get(kind, 'mg')
+    v = int(meta.get('v', 0))
+    ch = int(meta.get('chassis', 0)) % 5
+    tu = int(meta.get('turret', 0)) % 5
+    if pal is None:
+        if flash:
+            col = '#fff3c4'; out = meta['out']; acc = meta['acc']; alt = meta['alt']
+            hi = td_col_mix(col, '#ffffff', 0.58); dk = td_col_mix(col, out, 0.55); mid = td_col_mix(col, out, 0.25)
+        else:
+            col = meta['col']; out = meta['out']; acc = meta['acc']; alt = meta['alt']
+            hi = meta['hi']; dk = meta['dk']; mid = meta['mid']
+    else:
+        col, out, acc = pal
+        alt = td_col_mix(acc, '#ffffff', 0.35)
+        hi = td_col_mix(col, '#ffffff', 0.58); dk = td_col_mix(col, out, 0.55); mid = td_col_mix(col, out, 0.25)
+    if level >= 2:
+        Q = []
+        def r2(a, b, c, d, fill, outline=None, w=1):
+            Q.append(('r', a, b, c, d, fill, outline or out, w))
+        def o2(a, b, c, d, fill, outline=None, w=1):
+            Q.append(('o', a, b, c, d, fill, outline or out, w))
+        def l2(a, b, c, d, fill, w=2):
+            Q.append(('l', a, b, c, d, fill, w))
+        def g2(pts, fill, outline=None, w=1):
+            q = ['p']
+            for px, py in pts:
+                q += [px, py]
+            q += [fill, outline or out, w]
+            Q.append(tuple(q))
+        o2(-30, 14, 30, 25, '#12251c', '#12251c', 1)
+        if ch == 0:
+            r2(-29, 7, 29, 22, col, out, 2)
+        elif ch == 1:
+            g2([(-27, 8), (-35, 15), (-27, 22), (27, 22), (35, 15), (27, 8)], col, out, 2)
+        elif ch == 2:
+            g2([(-34, 11), (-16, 11), (-16, 15), (-6, 15), (-6, 11), (6, 11), (6, 15), (16, 15), (16, 11), (34, 11), (34, 22), (16, 22), (16, 18), (6, 18), (6, 22), (-6, 22), (-6, 18), (-16, 18), (-16, 22), (-34, 22)], mid, out, 2)
+        elif ch == 3:
+            g2([(-32, 10), (32, 10), (36, 16), (32, 22), (-32, 22), (-36, 16)], col, out, 2)
+        else:
+            g2([(-22, 9), (-40, 4), (-32, 17), (-18, 22), (18, 22), (32, 17), (40, 4), (22, 9)], col, out, 2)
+        if arch in ('wall', 'bunker'):
+            g2([(-22, 8), (-16, -6), (-8, -16), (8, -16), (16, -6), (22, 8)], alt, out, 2)
+            o2(-3, -11, 3, -5, acc, out, 1)
+        elif arch in ('barracks', 'watch'):
+            g2([(-22, 8), (0, -22), (22, 8)], col, out, 2)
+            l2(0, -21, 0, -34, acc, 2)
+        elif arch == 'hospital':
+            r2(-19, -9, 19, 8, col, out, 2)
+            l2(0, -7, 0, 6, '#ffffff', 3); l2(-6, 0, 6, 0, '#ffffff', 3)
+        elif arch == 'signal':
+            l2(0, 8, 0, -18, hi, 2); o2(-11, -28, 11, -12, alt, out, 2)
+        elif arch in ('depot', 'oilfield', 'factory', 'exchange', 'armory', 'treasury'):
+            r2(-16, -10, 16, 8, alt, out, 2); o2(-4, -6, 4, 2, acc, out, 1)
+        elif tu == 0:
+            r2(-13, -5, 13, 7, col, out, 2); l2(6, 0, 26 + v % 4, -2, acc, 3)
+        elif tu == 1:
+            o2(-12, -7, 10, 9, col, out, 2); l2(5, 1, 30, -7, acc, 3)
+        elif tu == 2:
+            g2([(-15, 7), (-9, -9), (9, -9), (15, 7)], col, out, 2); l2(2, -2, 28, -10, acc, 3)
+        elif tu == 3:
+            o2(-10, -2, 10, 10, col, out, 2); l2(0, -1, 0, -23, acc, 3)
+        else:
+            g2([(-12, 2), (0, -12), (12, 2), (0, 10)], col, out, 2); l2(8, 0, 28 + v % 3, -4, acc, 3)
+        o2(18, 10, 30, 22, out, acc, 1)
+        return Q
+    P = []
+    def R(a, b, c, d, fill, outline=None, w=1):
+        P.append(('r', a, b, c, d, fill, outline or out, w))
+    def O(a, b, c, d, fill, outline=None, w=1):
+        P.append(('o', a, b, c, d, fill, outline or out, w))
+    def L(a, b, c, d, fill, w=2):
+        P.append(('l', a, b, c, d, fill, w))
+    def G(pts, fill, outline=None, w=1):
+        q = ['p']
+        for px, py in pts:
+            q += [px, py]
+        q += [fill, outline or out, w]
+        P.append(tuple(q))
+    O(-30, 14, 30, 25, '#12251c', '#12251c', 1)
+    if ch == 0:
+        R(-29, 7, 29, 22, mid, out, 2); L(-21, 11, 21, 11, hi, 2)
+    elif ch == 1:
+        G([(-27, 8), (-35, 15), (-27, 22), (27, 22), (35, 15), (27, 8)], mid, out, 2); L(-18, 14, 18, 14, hi, 2)
+    elif ch == 2:
+        O(-34, 10, -16, 23, mid, out, 2); O(16, 10, 34, 23, mid, out, 2); R(-16, 12, 16, 22, dk, out, 1)
+    elif ch == 3:
+        R(-32, 9, 32, 23, mid, out, 2); L(-24, 16, 24, 16, hi, 2)
+    else:
+        G([(-22, 8), (-40, 3), (-32, 17), (-18, 22), (18, 22), (32, 17), (40, 3), (22, 8)], mid, out, 2); L(-14, 15, 14, 15, hi, 2)
+    if arch in ('wall', 'bunker'):
+        R(-22, -8, 22, 8, alt, out, 2); R(-8, -19, 8, -1, col, out, 1); O(-3, -13, 3, -7, acc, out, 1)
+    elif arch in ('barracks', 'watch'):
+        G([(-22, 8), (0, -22), (22, 8)], col, out, 2); L(0, -21, 0, -34, hi, 2); G([(0, -34), (14, -29), (0, -24)], acc, out, 1)
+    elif arch == 'hospital':
+        R(-20, -8, 20, 8, col, out, 2); L(0, -6, 0, 6, '#ffffff', 3); L(-7, 0, 7, 0, '#ffffff', 3)
+    elif arch == 'signal':
+        L(0, 8, 0, -16, hi, 2); O(-12, -28, 12, -12, alt, out, 2); L(-14, -34, -8, -30, acc, 2)
+    elif arch in ('depot', 'oilfield', 'factory', 'exchange', 'armory', 'treasury'):
+        R(-16, -10, 16, 8, alt, out, 2); L(-16, -3, 16, -3, out, 1); O(-5, -8, 5, 0, acc, out, 1)
+    elif tu == 0:
+        R(-13, -5, 13, 7, col, out, 2); L(6, 0, 25 + v % 4, -2, out, 4); O(22 + v % 4, -5, 29 + v % 4, 1, acc, out, 1)
+    elif tu == 1:
+        O(-12, -7, 10, 9, col, out, 2); L(5, 1, 30, -7, out, 4); O(26, -11, 34, -4, acc, out, 1)
+    elif tu == 2:
+        G([(-15, 7), (-9, -9), (9, -9), (15, 7)], col, out, 2); L(2, -2, 28, -10, out, 3); O(24, -14, 31, -7, acc, out, 1)
+    elif tu == 3:
+        O(-10, -2, 10, 10, col, out, 2); L(0, -1, 0, -22, hi, 2); O(-5, -29, 5, -19, acc, out, 2)
+    else:
+        G([(-12, 2), (0, -12), (12, 2), (0, 10)], col, out, 2); O(-4, -2, 4, 6, acc, out, 1); L(8, 0, 28 + v % 3, -4, out, 3)
+    L(-15, 21, 15, 21, acc, 2)
+    return P
+
+
+def td_draw_new_fac(cv, kind, x, y, flash=False, s=1.0, pal=None, compact=False):
+    meta = TD_NEW_META.get(kind)
+    if meta is None:
+        return
+    arch = TD_ARCH.get(kind, 'mg')
+    v = int(meta.get('v', 0))
+    ch = int(meta.get('chassis', 0)) % 5
+    tu = int(meta.get('turret', 0)) % 5
+    idx = int(meta.get('idx', 0))
+    if pal is None:
+        if flash:
+            col = '#fff3c4'
+            out = meta['out']
+            acc = meta['acc']
+            alt = meta['alt']
+            hi = td_col_mix(col, '#ffffff', 0.58)
+            dk = td_col_mix(col, out, 0.55)
+            mid = td_col_mix(col, out, 0.25)
+        else:
+            col = meta['col']; out = meta['out']; acc = meta['acc']; alt = meta['alt']
+            hi = meta['hi']; dk = meta['dk']; mid = meta['mid']
+    else:
+        col, out, acc = pal
+        alt = td_col_mix(acc, '#ffffff', 0.35)
+        hi = td_col_mix(col, '#ffffff', 0.58)
+        dk = td_col_mix(col, out, 0.55)
+        mid = td_col_mix(col, out, 0.25)
+    if compact:
+        _cl = 2 if compact == 2 else 1
+        _ck = (kind, bool(flash), pal, _cl)
+        _pr = _TD_COMPACT_CACHE.get(_ck)
+        if _pr is None:
+            _pr = td_compact_prims(kind, flash, pal, _cl)
+            _TD_COMPACT_CACHE[_ck] = _pr
+        for _p in _pr:
+            _t = _p[0]
+            if _t == 'r':
+                cv.create_rectangle(x + _p[1] * s, y + _p[2] * s, x + _p[3] * s, y + _p[4] * s, fill=_p[5], outline=_p[6], width=_p[7])
+            elif _t == 'o':
+                cv.create_oval(x + _p[1] * s, y + _p[2] * s, x + _p[3] * s, y + _p[4] * s, fill=_p[5], outline=_p[6], width=_p[7])
+            elif _t == 'l':
+                cv.create_line(x + _p[1] * s, y + _p[2] * s, x + _p[3] * s, y + _p[4] * s, fill=_p[5], width=_p[6], capstyle='round')
+            elif _t == 't':
+                cv.create_text(x + _p[1] * s, y + _p[2] * s, text=_p[3], fill=_p[4], font=('Microsoft YaHei', max(5, int(round(_p[5] * s))), 'bold'))
+            else:
+                _q = []
+                for _ci in range(1, len(_p) - 3, 2):
+                    _q.append(x + _p[_ci] * s); _q.append(y + _p[_ci + 1] * s)
+                cv.create_polygon(_q, fill=_p[-3], outline=_p[-2], width=_p[-1])
+        return
+    def R(a, b, c, d, fill, outline=None, w=1):
+        cv.create_rectangle(x + a * s, y + b * s, x + c * s, y + d * s, fill=fill, outline=(outline or out), width=w)
+
+    def O(a, b, c, d, fill, outline=None, w=1):
+        cv.create_oval(x + a * s, y + b * s, x + c * s, y + d * s, fill=fill, outline=(outline or out), width=w)
+
+    def L(a, b, c, d, fill, w=2):
+        cv.create_line(x + a * s, y + b * s, x + c * s, y + d * s, fill=fill, width=w, capstyle='round')
+
+    def P(pts, fill, outline=None, w=1):
+        q = []
+        for px, py in pts:
+            q += [x + px * s, y + py * s]
+        cv.create_polygon(q, fill=fill, outline=(outline or out), width=w)
+
+    def T(tx, ty, txt, fill, size=7):
+        cv.create_text(x + tx * s, y + ty * s, text=txt, fill=fill, font=('Microsoft YaHei', max(5, int(round(size * s))), 'bold'))
+
+    cv.create_oval(x - 31 * s, y + 17 * s, x + 31 * s, y + 26 * s, fill='#12251c', outline='')
+    if ch == 0:
+        R(-30, 9, 30, 23, mid, out, 2)
+        R(-22, 5, 22, 9, col, out, 1)
+        O(-26, 17, -21, 22, acc, out, 1)
+        O(21, 17, 26, 22, acc, out, 1)
+    elif ch == 1:
+        P([(-28, 9), (-35, 16), (-27, 23), (27, 23), (35, 16), (28, 9)], mid, out, 2)
+        P([(-20, 12), (20, 12), (24, 17), (20, 20), (-20, 20), (-24, 17)], col, out, 1)
+    elif ch == 2:
+        O(-33, 11, -5, 26, mid, out, 2)
+        O(5, 11, 33, 26, mid, out, 2)
+        R(-8, 15, 8, 22, dk, out, 1)
+        O(-27, 16, -21, 22, acc, out, 1)
+        O(21, 16, 27, 22, acc, out, 1)
+    elif ch == 3:
+        R(-33, 12, 33, 24, mid, out, 2)
+        for _wx in (-22, -8, 8, 22):
+            O(_wx - 5, 14, _wx + 5, 24, dk, out, 1)
+            O(_wx - 2, 17, _wx + 2, 21, acc, out, 1)
+        L(-30, 15, 30, 15, hi, 1)
+    else:
+        P([(-24, 10), (-42, 4), (-34, 18), (-20, 22)], alt, out, 2)
+        P([(24, 10), (42, 4), (34, 18), (20, 22)], alt, out, 2)
+        R(-24, 9, 24, 23, mid, out, 2)
+        O(-8, 13, 8, 20, dk, out, 1)
+
+    if arch in ('mg', 'minigun'):
+        O(-12, -8, 10, 12, mid, out, 2)
+        if arch == 'minigun':
+            O(-4, -2, 6, 8, acc, out, 2)
+            O(-1, 1, 3, 5, dk, out, 1)
+        n = 2 + tu
+        for bi in range(n):
+            by = -8 + bi * 4
+            ex = 24 + (bi % 2) * 5 + tu * 2
+            L(4, by + 2, ex, by, out, 3)
+            L(4, by + 2, ex, by, hi, 1)
+            if tu >= 3:
+                O(ex - 3, by - 2, ex + 2, by + 3, acc, out, 1)
+        R(-20, -2, -8, 9, dk, out, 1)
+        if arch == 'minigun':
+            P([(-12, -22), (0, -28), (12, -22), (8, -14), (-8, -14)], alt, out, 1)
+        else:
+            L(-8, -8, -3, -20, hi, 2)
+            O(-5, -23, -1, -19, acc, out, 1)
+    elif arch in ('mortar', 'cannon', 'artillery'):
+        O(-12, 0, 14, 16, mid, out, 2)
+        ang = -1.02 + 0.16 * tu
+        n = 1 if arch == 'mortar' else (1 + (tu % 3))
+        for i in range(n):
+            ox = (i - (n - 1) / 2.0) * 7.0
+            ex = ox + math.cos(ang) * 28.0
+            ey = 4 + math.sin(ang) * 28.0
+            L(ox, 6, ex, ey, out, 5 if arch != 'artillery' else 4)
+            L(ox, 6, ex, ey, hi, 2)
+            O(ex - 3, ey - 3, ex + 3, ey + 3, acc, out, 1)
+        if arch == 'cannon':
+            O(-21, 10, -5, 26, dk, out, 2)
+            O(5, 10, 21, 26, dk, out, 2)
+            O(-16, 15, -10, 21, acc, out, 1)
+            O(10, 15, 16, 21, acc, out, 1)
+        elif arch == 'artillery':
+            R(-18, -10, 6, 2, alt, out, 1)
+            P([(-18, -10), (-10, -18), (-2, -10)], dk, out, 1)
+        else:
+            L(-10, 14, -22, 26, out, 2)
+            L(10, 14, 22, 26, out, 2)
+            R(-16, 18, 16, 24, dk, out, 1)
+    elif arch == 'missile':
+        P([(-20, 12), (18, 12), (12, -6), (-14, -6)], dk, out, 2)
+        n = 2 + tu
+        for i in range(n):
+            ox = (-13 + i * (26.0 / max(1, n - 1))) if n > 1 else 0
+            R(ox - 3, -24 + (i % 2) * 4, ox + 3, -4, alt, out, 1)
+            P([(ox - 3, -24 + (i % 2) * 4), (ox, -31 + (i % 2) * 4), (ox + 3, -24 + (i % 2) * 4)], acc, out, 1)
+        if tu >= 3:
+            P([(-26, 12), (-34, 20), (-18, 16)], acc, out, 1)
+            P([(26, 12), (34, 20), (18, 16)], acc, out, 1)
+    elif arch == 'minefield':
+        O(-26, 6, 26, 22, dk, out, 2)
+        n = 3 + tu
+        for i in range(n):
+            a = i * (2 * math.pi / max(1, n)) + 0.4
+            mx = math.cos(a) * 17.0
+            my = 5 + math.sin(a) * 9.0
+            O(mx - 3, my - 3, mx + 3, my + 3, acc, out, 1)
+        L(0, 6, 0, -22, hi, 2)
+        O(-3, -27, 3, -21, alt, out, 1)
+    elif arch == 'drone':
+        O(-12, -6, 12, 10, mid, out, 2)
+        n = 2 + (tu // 2)
+        for i in range(n):
+            sx = -1 if i % 2 == 0 else 1
+            yy = -14 - (i // 2) * 7
+            L(sx * 6, -4, sx * 18, yy, out, 2)
+            O(sx * 18 - 5, yy - 3, sx * 18 + 5, yy + 3, acc, out, 1)
+            L(sx * 18 - 7, yy, sx * 18 + 7, yy, hi, 1)
+        O(-4, 1, 4, 7, alt, out, 1)
+    elif arch == 'sniper':
+        O(-10, -2, 12, 14, mid, out, 2)
+        ln = 26 + tu * 4
+        L(2, 3, 4 + ln, -8, out, 4)
+        L(2, 3, 4 + ln, -8, hi, 2)
+        O(4, -10, 16, 2, alt, out, 2)
+        O(8, -6, 12, -2, acc, out, 1)
+        L(-4, -14, 4, -14, hi, 2)
+        L(0, -14, 0, -4, hi, 1)
+        for i in range(1 + (tu % 3)):
+            L(-12 + i * 5, 12, -16 + i * 5, 24, out, 2)
+    elif arch == 'laser':
+        P([(-12, 14), (0, -6), (12, 14)], mid, out, 2)
+        P([(0, -30), (12, -4), (0, 12), (-12, -4)], alt, out, 2)
+        L(-6, -4, 6, -4, '#ffffff', 1)
+        L(0, -22, 0, 6, acc, 1)
+        for i in range(1 + tu):
+            O(-16 - i * 4, -16 + i * 6, -10 - i * 4, -10 + i * 6, acc, out, 1)
+        L(12, -4, 28, -10, hi, 2)
+    elif arch == 'icetower':
+        R(-14, 12, 14, 24, dk, out, 2)
+        n = 2 + (tu % 3)
+        for i in range(n):
+            ox = (-10 + i * (20.0 / max(1, n - 1))) if n > 1 else 0
+            h = 20 + (i % 2) * 8
+            P([(ox, -2), (ox + 5, -2 - h), (ox, -h - 6), (ox - 5, -2 - h)], alt, out, 1)
+        L(-22, -14, -16, -8, hi, 1)
+        L(22, -14, 16, -8, hi, 1)
+        O(-3, -8, 3, -2, acc, out, 1)
+    elif arch == 'tesla':
+        R(-15, 12, 15, 24, dk, out, 2)
+        for i in range(2 + tu):
+            yy = 8 - i * 5
+            O(-13 - ((i % 2) * 3), yy - 3, 13 + ((i % 2) * 3), yy + 2, mid, out, 1)
+        L(0, -8, 0, -24, hi, 2)
+        O(-5, -31, 5, -21, acc, out, 2)
+        P([(4, -24), (14, -20), (6, -16), (16, -10)], alt, out, 1)
+    elif arch == 'barracks':
+        P([(-26, 20), (0, -20), (26, 20)], mid, out, 2)
+        L(-18, 10, 0, -8, alt, 2)
+        L(18, 10, 0, -8, alt, 2)
+        R(-7, 4, 7, 20, dk, out, 1)
+        for i in range(1 + tu // 2):
+            L(0, -18 - i * 3, 20, -22 - i * 5, hi, 2)
+            P([(20, -22 - i * 5), (32, -18 - i * 5), (20, -14 - i * 5)], acc, out, 1)
+    elif arch == 'watch':
+        L(-14, 24, -7, 2, out, 2)
+        L(14, 24, 7, 2, out, 2)
+        L(-10, 14, 10, 14, out, 2)
+        R(-18, -6, 18, 4, mid, out, 2)
+        P([(-21, -6), (0, -24), (21, -6)], alt, out, 2)
+        L(0, -22, 0, -38, hi, 2)
+        for i in range(2 + tu):
+            L(-8, -28 - i * 3, 8, -28 - i * 3, acc, 1)
+        O(-3, -42, 3, -36, acc, out, 1)
+    elif arch == 'wall':
+        n = 2 + tu // 2
+        for i in range(n):
+            bx = -27 + (i % 3) * 19
+            by = 2 - (i // 3) * 11
+            R(bx, by, bx + 18, by + 11, alt if i % 2 == 0 else mid, out, 1)
+            L(bx + 3, by + 5, bx + 15, by + 5, dk, 1)
+        R(-9, -18, 9, -2, col, out, 1)
+        O(-3, -12, 3, -6, acc, out, 1)
+    elif arch == 'bunker':
+        P([(-26, 20), (-22, 2), (-10, -8), (10, -8), (22, 2), (26, 20)], mid, out, 2)
+        R(-13, -4, 13, 2, dk, out, 1)
+        n = 1 + tu
+        for i in range(n):
+            ox = (-10 + i * (20.0 / max(1, n - 1))) if n > 1 else 0
+            L(ox, 0, ox + 8, -2, hi, 2)
+        O(-20, 10, -16, 14, acc, out, 1)
+        O(16, 10, 20, 14, acc, out, 1)
+        P([(0, -14), (4, -7), (0, -3), (-4, -7)], alt, out, 1)
+    elif arch == 'hospital':
+        R(-22, 0, 22, 22, mid, out, 2)
+        P([(-25, 0), (0, -26), (25, 0)], alt, out, 2)
+        L(0, -6, 0, 12, '#ffffff', 4)
+        L(-7, 3, 7, 3, '#ffffff', 4)
+        for i in range(tu):
+            O(-18 + i * 9, 14, -13 + i * 9, 19, acc, out, 1)
+        L(22, -4, 32, -10, hi, 2)
+        O(29, -14, 35, -8, acc, out, 1)
+    elif arch == 'signal':
+        R(-16, 12, 16, 24, dk, out, 2)
+        L(0, 12, 0, -16, hi, 2)
+        O(-18, -24, 18, -6, alt, out, 2)
+        L(-6, -15, 8, -20, '#ffffff', 2)
+        for i in range(1 + tu):
+            rr = 10 + i * 7
+            cv.create_arc(x - rr * s, y - 26 * s - rr * s, x + rr * s, y - 26 * s + rr * s, start=305, extent=110, style='arc', outline=acc, width=2)
+        O(-3, -3, 3, 3, acc, out, 1)
+    elif arch == 'depot':
+        n = 1 + (tu % 4)
+        for i in range(n):
+            bx = -22 + (i % 2) * 22
+            by = 12 - (i // 2) * 12
+            R(bx, by, bx + 20, by + 12, alt if i % 2 else mid, out, 1)
+            L(bx + 4, by + 6, bx + 16, by + 6, hi, 1)
+        O(-6, -18, 6, -6, acc, out, 2)
+        L(-2, -12, 2, -12, out, 2)
+    elif arch == 'oilfield':
+        P([(-18, 22), (0, -26), (18, 22)], mid, out, 2)
+        L(-10, 8, 10, 8, hi, 1)
+        L(-5, -4, 5, -4, hi, 1)
+        L(18, -14, 0, -26, hi, 3)
+        P([(18, -14), (25, -14), (25, -6)], acc, out, 1)
+        for i in range(1 + tu):
+            O(-22 + i * 9, 14, -14 + i * 9, 23, alt, out, 1)
+    elif arch == 'factory':
+        R(-24, 4, 24, 22, mid, out, 2)
+        n = 1 + tu // 2
+        for i in range(n):
+            bx = -24 + i * (48.0 / max(1, n))
+            P([(bx, 4), (bx + 12, -10), (bx, -10)], alt, out, 1)
+        R(12, -26, 20, -4, dk, out, 2)
+        O(20, -30, 28, -22, acc, out, 1)
+    elif arch == 'exchange':
+        n = 2 + (tu % 4)
+        for i in range(n):
+            bh = 6 + (i * 5 + tu * 3) % 16
+            bx = -24 + i * 10
+            R(bx, 22 - bh, bx + 7, 22, alt if i % 2 else mid, out, 1)
+        L(-20, -12, 16, -26, acc, 2)
+        P([(16, -26), (8, -27), (13, -20)], acc, out, 1)
+    elif arch == 'armory':
+        O(-14, -12, 14, 16, mid, out, 2)
+        O(-7, -5, 7, 9, dk, out, 1)
+        n = 4 + tu
+        for i in range(n):
+            a = i * 2 * math.pi / max(1, n)
+            O(math.cos(a) * 17 - 3, 2 + math.sin(a) * 17 - 3, math.cos(a) * 17 + 3, 2 + math.sin(a) * 17 + 3, acc, out, 1)
+        P([(-5, -10), (5, -10), (5, 0), (0, 6), (-5, 0)], alt, out, 1)
+    elif arch == 'treasury':
+        R(-24, 2, 24, 22, mid, out, 2)
+        n = 2 + tu // 2
+        for i in range(n):
+            R(-20 + i * 10, -12, -12 + i * 10, 4, alt, out, 1)
+        O(-10, -4, 10, 16, col, out, 2)
+        R(-2, 2, 2, 10, out, out, 2)
+        L(-6, 6, 6, 6, out, 2)
+    elif arch == 'flamer':
+        R(-22, 4, 22, 22, mid, out, 2)
+        n = 1 + tu // 2
+        for i in range(n):
+            O(-24 + i * 10, -4 + (i % 2) * 4, -10 + i * 10, 10 + (i % 2) * 4, alt, out, 2)
+        L(16, 2, 34, -2, out, 5)
+        L(16, 2, 34, -2, hi, 2)
+        P([(34, -6), (44, -2), (34, 2)], acc, out, 1)
+    elif arch == 'trap':
+        O(-26, 6, 26, 22, dk, out, 2)
+        O(-14, -2, 14, 10, mid, out, 1)
+        n = 4 + tu
+        for i in range(n):
+            ox = -22 + i * (44.0 / max(1, n - 1))
+            P([(ox - 4, 12), (ox, -12 - (i % 2) * 4), (ox + 4, 12)], alt, out, 1)
+        L(0, -2, 0, -24, hi, 2)
+        P([(-4, -24), (4, -24), (0, -32)], acc, out, 1)
+    elif arch == 'onegun':
+        P([(-24, 22), (-20, 0), (0, -10), (20, 0), (24, 22)], mid, out, 2)
+        R(-12, -2, 12, 6, dk, out, 1)
+        L(0, 2, 30, -10, out, 5)
+        L(0, 2, 30, -10, hi, 2)
+        O(28, -14, 36, -6, acc, out, 1)
+        for i in range(1 + tu):
+            O(-18 + i * 8, 12, -12 + i * 8, 18, alt, out, 1)
+    else:
+        R(-24, 2, 24, 22, mid, out, 2)
+        O(-10, -16, 10, 4, acc, out, 2)
+        P([(-14, 0), (0, -24), (14, 0)], alt, out, 1)
+    for j in range(5):
+        px = -24 + j * 12
+        O(px - 3, 17 - 3, px + 3, 17 + 3, acc if j <= ch else dk, out, 1)
+    if s >= 0.6:
+        O(25, 17, 37, 29, out, acc, 1)
+        T(31, 23, '%03d' % (idx + 1), '#fffbe6', 6)
+    else:
+        P([(0, 4), (4, 10), (0, 16), (-4, 10)], alt, out, 1)
+
+
+def td_draw_base_fac(cv, kind, x, y, flash=False, s=1.0, pal=None, compact=False):
+    if kind in TD_NEW_META:
+        return td_draw_new_fac(cv, kind, x, y, flash, s, pal, compact)
     if kind in TD_ARCH:
         kind = TD_ARCH[kind]
     if pal is None:
@@ -11228,9 +11777,9 @@ def td_draw_base_fac(cv, kind, x, y, flash=False, s=1.0, pal=None):
         O(-2, -10, 2, -6, '#3a2a18', '#3a2a18')
 
 
-def td_draw_skin_def(cv, kind, x, y, flash=False, idx=None, scale=1.0):
+def td_draw_skin_def(cv, kind, x, y, flash=False, idx=None, scale=1.0, compact=False):
     if idx is None:
-        td_draw_base_fac(cv, kind, x, y, flash, scale)
+        td_draw_base_fac(cv, kind, x, y, flash, scale, None, compact)
         return
     _sklist = TD_SKINS.get(kind) or []
     _sk = _sklist[int(idx)] if 0 <= int(idx) < len(_sklist) else {'col': '#69a6ff'}
@@ -11244,7 +11793,7 @@ def td_draw_skin_def(cv, kind, x, y, flash=False, idx=None, scale=1.0):
         _rr = 37 if _idx >= 2 else 34
         cv.create_oval(x - _rr * _s, y - _rr * _s + 2 * _s, x + _rr * _s, y + _rr * _s + 2 * _s, outline=td_col_mix(_col, '#0a1018', 0.35), width=4)
         cv.create_oval(x - (_rr - 2) * _s, y - (_rr - 2) * _s + 2 * _s, x + (_rr - 2) * _s, y + (_rr - 2) * _s + 2 * _s, outline=_col, width=2)
-    td_draw_base_fac(cv, kind, x, y, flash, _s, (_col, _out, _acc))
+    td_draw_base_fac(cv, kind, x, y, flash, _s, (_col, _out, _acc), compact)
     _lc = td_col_mix(_col, '#ffffff', 0.35)
     _dk = td_col_mix(_col, '#061018', 0.55)
     if _idx == 0:
@@ -11325,6 +11874,37 @@ def td_chest_finish(T):
 
 def td_draw_mini_fac_icon(cv, kind, cx, cy, locked=False):
     _arch = TD_ARCH.get(kind, 'mg')
+    if kind in TD_NEW_META:
+        _m = TD_NEW_META[kind]
+        _c = '#4a5a6a' if locked else _m['col']
+        _a = '#8796a4' if locked else _m['acc']
+        _d = '#26343f' if locked else td_col_mix(_c, '#0b1219', 0.58)
+        _ink = '#f4f8ff' if not locked else '#8796a4'
+        cv.create_rectangle(cx - 15, cy - 13, cx + 15, cy + 15, fill=_d, outline=_c, width=2)
+        if _arch in ('mg', 'minigun', 'mortar', 'cannon', 'artillery', 'sniper', 'laser', 'flamer', 'icetower', 'tesla', 'missile', 'drone'):
+            _ang = -2.25 + (_m['v'] % 5) * 0.38
+            _ln = 10 + (_m['turret'] % 3) * 2
+            cv.create_oval(cx - 6, cy - 3, cx + 5, cy + 8, fill=_c, outline=_ink, width=1)
+            cv.create_line(cx, cy + 2, cx + math.cos(_ang) * _ln, cy + 1 + math.sin(_ang) * _ln, fill=_a, width=3, capstyle='round')
+        elif _arch in ('wall', 'bunker'):
+            cv.create_rectangle(cx - 11, cy - 2, cx + 11, cy + 10, fill=_c, outline=_ink, width=1)
+            cv.create_rectangle(cx - 6, cy - 8, cx + 6, cy - 2, fill=_a, outline=_c, width=1)
+        elif _arch in ('barracks', 'watch', 'signal'):
+            cv.create_polygon(cx - 12, cy + 2, cx, cy - 11, cx + 12, cy + 2, fill=_c, outline=_ink)
+            cv.create_line(cx, cy - 11, cx, cy - 16, fill=_a, width=2)
+        elif _arch == 'hospital':
+            cv.create_rectangle(cx - 11, cy - 10, cx + 11, cy + 11, fill=_c, outline=_ink, width=1)
+            cv.create_line(cx - 6, cy, cx + 6, cy, fill='#ffffff', width=3)
+            cv.create_line(cx, cy - 6, cx, cy + 6, fill='#ffffff', width=3)
+        elif _arch == 'trap':
+            cv.create_polygon(cx, cy - 11, cx - 12, cy + 10, cx + 12, cy + 10, fill=_c, outline=_ink, width=1)
+        elif _arch == 'onegun':
+            cv.create_rectangle(cx - 10, cy + 3, cx + 9, cy + 11, fill=_d, outline=_c, width=1)
+            cv.create_line(cx - 2, cy + 4, cx + 11, cy - 9, fill=_a, width=3, capstyle='round')
+        else:
+            cv.create_oval(cx - 9, cy - 9, cx + 9, cy + 5, fill=_c, outline=_ink, width=1)
+            cv.create_line(cx - 5, cy - 2, cx + 5, cy - 2, fill='#fffbe6', width=2)
+        return
     _c = '#4a5a6a' if locked else TD_CAT_COL.get(td_cat_of(kind), '#69a6ff')
     _d = '#26343f' if locked else td_col_mix(_c, '#0b1219', 0.55)
     _ink = '#f4f8ff' if not locked else '#8796a4'
@@ -11360,8 +11940,182 @@ def td_draw_mini_fac_icon(cv, kind, cx, cy, locked=False):
         cv.create_oval(cx - 8, cy - 8, cx + 8, cy + 8, fill=_c, outline=_ink, width=1)
 
 
+def td_draw_new_card_art(cv, kind, cx, cy, locked=False, flash=False, col=None, acc=None, scale=1.5):
+    meta = TD_NEW_META.get(kind)
+    if meta is None:
+        return
+    arch = TD_ARCH.get(kind, 'mg')
+    k = max(0.55, min(1.3, float(scale) / 1.5))
+    v = int(meta.get('v', 0))
+    ch = int(meta.get('chassis', 0)) % 5
+    tu = int(meta.get('turret', 0)) % 5
+    if locked:
+        col = '#4a5a6a'
+        acc = '#8796a4'
+        out = td_col_mix(col, '#061018', 0.66); hi = td_col_mix(col, '#ffffff', 0.60)
+        dk = td_col_mix(col, '#061018', 0.55); mid = td_col_mix(col, '#0b1219', 0.34)
+        alt = td_col_mix(acc, '#ffffff', 0.32)
+    elif col is None and not flash:
+        col = meta['col']; acc = meta['acc']
+        out = meta['out']; hi = meta['hi']; dk = meta['dk']; mid = meta['mid']
+        alt = td_col_mix(acc, '#ffffff', 0.32)
+    else:
+        if col is None:
+            col = '#fff3c4'; acc = meta['acc']
+        out = td_col_mix(col, '#061018', 0.66); hi = td_col_mix(col, '#ffffff', 0.60)
+        dk = td_col_mix(col, '#061018', 0.55); mid = td_col_mix(col, '#0b1219', 0.34)
+        alt = td_col_mix(acc, '#ffffff', 0.32)
+    ink = '#f4f8ff' if not locked else '#c9d3dd'
+
+    def X(a):
+        return cx + a * k
+
+    def Y(b):
+        return cy + b * k
+
+    def R(a, b, c, d, fill, outline=None, w=2):
+        cv.create_rectangle(X(a), Y(b), X(c), Y(d), fill=fill, outline=(outline or out), width=max(1, int(round(w * k))))
+
+    def O(a, b, c, d, fill, outline=None, w=2):
+        cv.create_oval(X(a), Y(b), X(c), Y(d), fill=fill, outline=(outline or out), width=max(1, int(round(w * k))))
+
+    def L(a, b, c, d, fill, w=2):
+        cv.create_line(X(a), Y(b), X(c), Y(d), fill=fill, width=max(1, int(round(w * k))), capstyle='round')
+
+    def P(pts, fill, outline=None, w=2):
+        q = []
+        for px, py in pts:
+            q += [X(px), Y(py)]
+        cv.create_polygon(q, fill=fill, outline=(outline or out), width=max(1, int(round(w * k))))
+
+    def T(tx, ty, txt, fill, size=8):
+        cv.create_text(X(tx), Y(ty), text=txt, fill=fill, font=('Microsoft YaHei', max(5, int(round(size * k))), 'bold'))
+
+    R(-22, -27, 22, 27, dk, col, 2)
+    R(-19, -20, 19, 19, mid, out, 1)
+    R(-22, -27, 22, -21, acc, out, 1)
+    R(-22, 20, 22, 27, out, col, 1)
+    for j in range(1 + tu):
+        px = -10 + j * 5
+        O(px - 1.6, -26, px + 1.6, -22.4, '#fffbe6' if not locked else '#b8c3ce', out, 1)
+    T(0, 24, '%03d' % (int(meta.get('idx', 0)) + 1), '#fffbe6' if not locked else '#d6dee6', 8)
+
+    if arch in ('mg', 'minigun', 'mortar', 'cannon', 'artillery', 'sniper', 'laser', 'flamer', 'icetower', 'tesla', 'missile', 'drone'):
+        O(-9, -2, 9, 16, col, out, 2)
+        O(-4, 3, 4, 11, acc, out, 1)
+        ang = -2.2 + (v % 5) * 0.38
+        ln = 14 + (tu % 3) * 2
+        ex = math.cos(ang) * ln
+        ey = 4 + math.sin(ang) * ln
+        L(0, 4, ex, ey, out, 5)
+        L(0, 4, ex, ey, hi, 2)
+        O(ex - 3.2, ey - 3.2, ex + 3.2, ey + 3.2, acc, out, 2)
+        if arch in ('mortar', 'cannon', 'artillery', 'missile'):
+            L(-12, 14, 12, 14, acc, 3)
+            if arch == 'artillery':
+                P([(-14, -2), (-7, -13), (0, -2)], alt, out, 1)
+            elif arch == 'missile':
+                P([(ex - 2, ey + 2), (ex + 8, ey + 6), (ex + 1, ey + 8)], alt, out, 1)
+        elif arch == 'flamer':
+            O(-15, 6, -5, 15, acc, out, 1)
+            O(-13, 0, -6, 7, alt, out, 1)
+        elif arch == 'icetower':
+            P([(0, -18), (7, -6), (0, 5), (-7, -6)], alt, out, 1)
+        elif arch == 'tesla':
+            L(-14, -8, -6, -3, acc, 2)
+            L(-14, 0, -6, -1, acc, 2)
+            O(-16, -10, -11, -5, alt, out, 1)
+        elif arch == 'laser':
+            L(ex, ey, 16, ey - 4, acc, 2)
+        elif arch == 'sniper':
+            O(-3, -12, 6, -3, alt, out, 2)
+            O(0, -9, 3, -6, acc, out, 1)
+        elif arch == 'drone':
+            L(-14, -10, -4, -5, hi, 2)
+            O(-18, -13, -11, -7, acc, out, 1)
+        elif arch == 'minigun':
+            L(-2, 9, ex * 0.9, ey + 5, out, 3)
+        else:
+            L(-12, 12, -18, 18, out, 2)
+            L(12, 12, 18, 18, out, 2)
+    elif arch in ('wall', 'bunker'):
+        if arch == 'bunker':
+            P([(-16, 16), (-13, 2), (-6, -7), (6, -7), (13, 2), (16, 16)], col, out, 2)
+            R(-9, 2, 9, 7, out, out, 1)
+            for j in range(1 + tu):
+                px = -6 + j * (12.0 / max(1, tu))
+                L(px, 5, px + 4, 3, hi, 2)
+            P([(0, -13), (4, -6), (0, -2), (-4, -6)], acc, out, 1)
+        else:
+            for j in range(2 + tu // 2):
+                bx = -16 + (j % 3) * 10
+                by = 2 - (j // 3) * 7
+                R(bx, by, bx + 9, by + 7, (acc if j % 2 == 0 else col), out, 1)
+            R(-6, -13, 6, -3, alt, out, 2)
+            O(-3, -10, 3, -4, acc, out, 1)
+    elif arch in ('barracks', 'watch', 'signal'):
+        if arch == 'hospital':
+            pass
+        P([(-16, 16), (0, -13), (16, 16)], col, out, 2)
+        R(-7, 4, 7, 16, acc, out, 2)
+        if arch == 'watch':
+            L(0, -13, 0, -21, hi, 2)
+            O(-3, -24, 3, -18, alt, out, 1)
+            for j in range(1 + tu):
+                L(-8 + j * 4, -17, -8 + j * 4, -13, hi, 1)
+        elif arch == 'signal':
+            for j in range(1 + tu):
+                rr = 6 + j * 5
+                cv.create_arc(X(-rr), Y(-12 - rr), X(rr), Y(-12 + rr), start=300, extent=120, style='arc', outline=alt, width=max(1, int(round(2 * k))))
+            O(-2, -15, 2, -11, alt, out, 1)
+        else:
+            L(0, -13, 10, -18, hi, 2)
+            P([(10, -18), (18, -16), (10, -13)], alt, out, 1)
+    elif arch == 'hospital':
+        R(-16, -10, 16, 16, col, out, 2)
+        P([(-18, -10), (0, -21), (18, -10)], alt, out, 2)
+        R(-3, -6, 3, 12, '#ffffff', out, 1)
+        R(-8, -1, 8, 5, '#ffffff', out, 1)
+    elif 'prod' in TD_DEFS.get(kind, {}):
+        O(-11, -10, 11, 12, acc, out, 2)
+        O(-7, -6, 7, 8, alt, out, 1)
+        T(0, -8, '¥', out, 11)
+        if arch == 'oilfield':
+            L(-13, 16, 0, -13, hi, 2)
+            L(0, -13, 13, 16, hi, 2)
+        elif arch == 'factory':
+            R(-14, 12, 14, 17, hi, out, 1)
+            O(8, -16, 15, -9, alt, out, 1)
+        elif arch in ('exchange', 'treasury'):
+            for j in range(2 + tu // 2):
+                R(-13 + j * 6, 14 - j * 3, -9 + j * 6, 18, (col if j % 2 == 0 else acc), out, 1)
+        elif arch == 'armory':
+            for j in range(4 + tu):
+                a = j * 2 * math.pi / max(1, 4 + tu)
+                O(math.cos(a) * 14 - 2, 1 + math.sin(a) * 14 - 2, math.cos(a) * 14 + 2, 1 + math.sin(a) * 14 + 2, hi, out, 1)
+        elif arch == 'depot':
+            R(-15, 12, 15, 18, hi, out, 1)
+    elif arch == 'trap':
+        P([(0, -15), (-16, 15), (16, 15)], col, out, 2)
+        T(0, -2, '!', dk, 11)
+        O(-9, 8, -5, 12, acc, out, 1)
+        O(5, 8, 9, 12, acc, out, 1)
+    elif arch == 'onegun':
+        P([(-16, 17), (-13, 3), (0, -6), (13, 3), (16, 17)], col, out, 2)
+        L(0, 2, 18, -8, out, 5)
+        L(0, 2, 18, -8, hi, 2)
+        O(16, -11, 23, -4, acc, out, 2)
+    else:
+        P([(0, -16), (16, 0), (0, 16), (-16, 0)], col, out, 2)
+        O(-4, -4, 4, 4, acc, out, 1)
+
+
 def td_draw_card_icon(cv, kind, cx, cy, scale=1.5, locked=False, flash=False, simple=False):
-    cv.create_rectangle(cx - 20, cy - 27, cx + 20, cy + 27, fill=('#0b1118' if locked else '#0f1a25'), outline=('#223243' if locked else '#42607f'), width=1)
+    if kind in TD_NEW_META and not simple:
+        td_draw_new_card_art(cv, kind, cx, cy, locked, flash, None, None, scale)
+        return
+    _bcol = '#223243' if locked else ('#42607f' if kind not in TD_NEW_META else TD_NEW_META[kind]['col'])
+    cv.create_rectangle(cx - 20, cy - 27, cx + 20, cy + 27, fill=('#0b1118' if locked else '#0f1a25'), outline=_bcol, width=1)
     if kind in TD_ARCH:
         if simple:
             td_draw_mini_fac_icon(cv, kind, cx, cy + 1, locked)
@@ -11535,6 +12289,12 @@ def td_draw_card_icon_skinned(cv, kind, cx, cy, scale=1.5, locked=False, ensured
     _hw = 25.0 * scale / 1.5
     _hh = 28.0 * scale / 1.5
     _skc = TD_SKINS[kind][wi]['col']
+    if kind in TD_NEW_META:
+        if simple:
+            td_draw_mini_fac_icon(cv, kind, cx, cy + 1, False)
+        else:
+            td_draw_new_card_art(cv, kind, _sx, _sy, False, False, _skc, TD_NEW_META[kind]['acc'], scale)
+        return
     cv.create_rectangle(_sx - _hw, _sy - _hh, _sx + _hw, _sy + _hh, fill='#0f1a25', outline=_skc, width=2)
     td_draw_skin_def(cv, kind, _sx, _sy, False, wi, 0.48 * scale / 1.5)
 
@@ -11900,7 +12660,8 @@ def td_draw_game(T):
     cv.create_text(44, 410, text='耐久 %d/100' % int(max(0, T['base_hp'])), fill='#ffb37a', font=('Microsoft YaHei', 9, 'bold'))
     # top bar
     cv.create_rectangle(0, 0, TD_W, 44, fill='#0b1219', outline='')
-    td_ensure_prog()
+    if td_prog_need_ensure():
+        td_ensure_prog()
     cv.create_text(18, 22, anchor='w', text=td_battle_title(T), fill='#ffe2a0', font=('Microsoft YaHei', 10, 'bold'))
     cv.create_text(255, 22, anchor='w', text='军费 %d' % T['gold'], fill='#f4c64e', font=('Microsoft YaHei', 11, 'bold'))
     cv.create_text(360, 22, anchor='w', text='碎片 %d' % td_shard_total(), fill='#e08aff', font=('Microsoft YaHei', 11, 'bold'))
@@ -11955,7 +12716,7 @@ def td_draw_game(T):
         D = TD_DEFS[d['kind']]
         x, y = d['x'], d['y']
         _wi = td_skin_worn_idx_fast(d['kind'])
-        td_draw_skin_def(cv, d['kind'], x, y, d['flash'] > 0, (_wi if _wi >= 0 else None), 1.0)
+        td_draw_skin_def(cv, d['kind'], x, y, d['flash'] > 0, (_wi if _wi >= 0 else None), 1.0, 2)
         _skc = TD_SKINS[d['kind']][_wi]['col'] if _wi >= 0 else '#9fc3f0'
         cv.create_text(x, y + 40, text=D['name'], fill=_skc, font=('Microsoft YaHei', 7))
         _dmh = max(1.0, float(d['maxhp']))
@@ -12067,9 +12828,10 @@ def td_draw_game(T):
             return _x0 + (_x1 - _x0) * q, _y0 + (_y1 - _y0) * q - math.sin(q * math.pi) * _arc
 
         _px, _py = _pt(pr)
-        _src = p.get('src') or p.get('kind') or ''
-        _tvl = td_skin_trail(_src) if _src in TD_CARDS else None
+        _src0 = p.get('src') or p.get('kind') or ''
+        _tvl = td_skin_trail(_src0) if _src0 in TD_CARDS else None
         _td0, _tm0, _tl0 = _tvl if _tvl else ('', '', '')
+        _src = td_arch(_src0) if _src0 in TD_ARCH else _src0
         if p.get('missile') or _src == 'missile':
             _qx, _qy = _pt(max(0.0, pr - 0.26))
             _dx, _dy = _px - _qx, _py - _qy
@@ -12203,6 +12965,9 @@ def td_draw_game(T):
             cv.create_line(_qx, _qy, _px, _py, fill=(_tm0 or '#ffd35a'), width=2, capstyle='round')
             cv.create_line(_qx, _qy, _px, _py, fill=(_tl0 or '#fffbe0'), width=1, capstyle='round')
             cv.create_oval(_px - 2, _py - 2, _px + 2, _py + 2, fill='#ffe9a0', outline=(_td0 or '#b07a1a'))
+        if _src0 in TD_NEW_META:
+            _nqx, _nqy = _pt(max(0.0, pr - 0.28))
+            td_draw_new_trail(cv, _src0, _nqx, _nqy, _px, _py, 1.0)
     for gp in T.get('eprojs', []):
         _gq = min(1.0, max(0.0, gp.get('t', 0.0) / max(0.01, gp.get('dur', 0.8))))
         _gx = gp['x0'] + (gp['x1'] - gp['x0']) * _gq
@@ -12503,8 +13268,12 @@ def td_deck_filtered(T):
     avail_all = td_deck_available()
     cat = T.get('deck_cat', '全部') or '全部'
     if cat != '全部' and cat in TD_CATS:
-        return [k for k in avail_all if td_cat_of(k) == cat]
-    return avail_all
+        _arr = [k for k in avail_all if td_cat_of(k) == cat]
+    else:
+        _arr = list(avail_all)
+    _pos = {k: i for i, k in enumerate(_arr)}
+    _arr.sort(key=lambda k: (td_upgrade_rank(k), _pos.get(k, 0)))
+    return _arr
 
 
 def td_draw_deck(T):
@@ -12534,6 +13303,8 @@ def td_draw_deck(T):
         _dcat = '全部'
         T['deck_cat'] = '全部'
     avail = [k for k in avail_all if _dcat == '全部' or td_cat_of(k) == _dcat]
+    _apos = {k: i for i, k in enumerate(avail)}
+    avail.sort(key=lambda k: (td_upgrade_rank(k), _apos.get(k, 0)))
     dk = list(G.get('td_deck') or TD_CARDS[:TD_DECK_BASE])
     dk = [k for k in dk if k in avail_all]
     if not dk and avail_all:
@@ -12551,12 +13322,13 @@ def td_draw_deck(T):
         D = TD_DEFS[kind]
         sel = kind in dk
         lv = td_level(kind)
+        _up = td_can_upgrade(kind)
         _rc = TD_RARITY_COL[TD_RARITY[kind]]
-        cv.create_rectangle(cx, cy, cx + TD_DECK_CW, cy + TD_DECK_CH, fill=_rc, outline=('#fff2a0' if sel else '#ffffff'), width=(3 if sel else 2))
+        cv.create_rectangle(cx, cy, cx + TD_DECK_CW, cy + TD_DECK_CH, fill=_rc, outline=('#fff2a0' if sel else ('#ff9a3c' if _up else '#ffffff')), width=(3 if (sel or _up) else 2))
         cv.create_rectangle(cx + TD_DECK_CW - 36, cy + 8, cx + TD_DECK_CW - 8, cy + 28, fill='#0b1219', outline=_rc, width=1)
         cv.create_text(cx + TD_DECK_CW - 22, cy + 18, text=TD_RARITY_NAMES[TD_RARITY[kind]], fill=_rc, font=('Microsoft YaHei', 9, 'bold'))
         cv.create_text(cx + 94, cy + 24, text=D['name'], fill='#0b1620', font=('Microsoft YaHei', 15, 'bold'))
-        cv.create_text(cx + 94, cy + 47, text='★%d · %s' % (lv, TD_CAT_SHORT.get(td_cat_of(kind), '其他')), fill='#1d3345', font=('Microsoft YaHei', 10, 'bold'))
+        cv.create_text(cx + 94, cy + 47, text='★%d · %s%s' % (lv, TD_CAT_SHORT.get(td_cat_of(kind), '其他'), ' · 可升级' if _up else ''), fill=('#8a4b00' if _up else '#1d3345'), font=('Microsoft YaHei', 9 if _up else 10, 'bold'))
         td_draw_card_icon_skinned(cv, kind, cx + TD_DECK_CW // 2, cy + 96, 1.5, False)
         cv.create_text(cx + TD_DECK_CW // 2, cy + 140, text='%d 军费 · %s' % (td_build_cost(kind, wd_now), D['desc']), fill='#142633', font=('Microsoft YaHei', 9), width=TD_DECK_CW - 20, justify='center', anchor='n')
         cv.create_text(cx + TD_DECK_CW // 2, cy + 184, text=td_skill_short(kind, max(1, lv)), fill='#123c2a', font=('Microsoft YaHei', 8), width=TD_DECK_CW - 20, justify='center', anchor='n')
@@ -12570,7 +13342,7 @@ def td_draw_deck(T):
     cv.create_rectangle(0, 170, TD_W, 176, fill='#2f6a48', outline='')
     if dmx > 9:
         cv.create_text(620, 13, text='选 卡 · 出战卡组（战前选卡 · 开局即战）', fill='#ffe27a', font=('Microsoft YaHei', 16, 'bold'))
-        cv.create_text(620, 33, text='从 %d 种已解锁设施中挑选最多 %d 张卡 · 分类：%s（%d 种）· 滚轮/滑动条浏览 · 点卡片放入/移出' % (len(avail_all), dmx, _dcat, len(avail)), fill='#bfe4ff', font=('Microsoft YaHei', 7, 'bold'))
+        cv.create_text(620, 33, text='从 %d 种已解锁设施中挑选最多 %d 张卡 · 分类：%s（%d 种）· 可升级置顶 · 滚轮/滑动条浏览 · 点卡片放入/移出' % (len(avail_all), dmx, _dcat, len(avail)), fill='#bfe4ff', font=('Microsoft YaHei', 7, 'bold'))
         _cols = 9
         _gap = 4
         _bw = (1160 - (_cols - 1) * _gap) // _cols
@@ -12592,7 +13364,7 @@ def td_draw_deck(T):
                 cv.create_text(sx + 22 + (_bw - 22) / 2, sy + 15, text='空槽', fill='#3f5670', font=('Microsoft YaHei', 8, 'bold'))
     else:
         cv.create_text(620, 15, text='选 卡 · 出战卡组（战前选卡 · 开局即战）', fill='#ffe27a', font=('Microsoft YaHei', 18, 'bold'))
-        cv.create_text(620, 43, text='从 %d 种已解锁设施中挑选最多 %d 张卡 · 分类：%s（%d 种）· 滚轮/滑动条浏览 · 点卡片放入/移出' % (len(avail_all), dmx, _dcat, len(avail)), fill='#bfe4ff', font=('Microsoft YaHei', 8, 'bold'))
+        cv.create_text(620, 43, text='从 %d 种已解锁设施中挑选最多 %d 张卡 · 分类：%s（%d 种）· 可升级置顶 · 滚轮/滑动条浏览 · 点卡片放入/移出' % (len(avail_all), dmx, _dcat, len(avail)), fill='#bfe4ff', font=('Microsoft YaHei', 8, 'bold'))
         pitch = min(168, int(1160 / max(1, dmx)))
         bw = min(150, pitch - 12)
         start_x = (TD_W - dmx * pitch) // 2 + max(0, (pitch - bw) // 2)
@@ -13241,11 +14013,29 @@ def td_demo_init(T):
     T['demos'] = {k: {'t': random.random() * 2.0, 'cd': 0.25, 'ult_cd': 1.2, 'flash': 0.0, 'ehit': 0.0, 'shotn': 0, 'projs': [], 'fx': [], 'men': [], 'bhp': 0.8, 'ehp': [100.0, 100.0, 100.0]} for k in TD_CARDS}
 
 
+def td_can_upgrade(kind):
+    lv = td_level(kind)
+    if lv >= TD_MAXSTAR:
+        return False
+    return td_shard_get(kind) >= td_shard_cost(lv)
+
+
+def td_upgrade_rank(kind):
+    try:
+        return 0 if td_can_upgrade(kind) else 1
+    except Exception:
+        return 1
+
+
 def td_codex_cards(T):
     _cat = T.get('codex_cat', '全部')
     if _cat and _cat != '全部' and _cat in TD_CATS:
-        return [k for k in TD_CARDS_ORDER if td_cat_of(k) == _cat]
-    return list(TD_CARDS_ORDER)
+        _arr = [k for k in TD_CARDS_ORDER if td_cat_of(k) == _cat]
+    else:
+        _arr = list(TD_CARDS_ORDER)
+    _pos = {k: i for i, k in enumerate(_arr)}
+    _arr.sort(key=lambda k: (td_upgrade_rank(k), _pos.get(k, 0)))
+    return _arr
 
 
 def td_codex_visible(T):
@@ -13718,7 +14508,7 @@ def td_draw_demo(cv, kind, dm, bx, by, sc=1.0, star=None):
     ex, ey = 136, 58
     fl = dm['flash'] > 0
     _wi_demo = td_skin_worn_idx(_rk)
-    td_draw_skin_def(cv, _rk, X(tx), Y(ty), fl, (_wi_demo if _wi_demo >= 0 else None), (1.0 if sc < 1.5 else (1.45 if _wi_demo >= 0 else 1.7)))
+    td_draw_skin_def(cv, _rk, X(tx), Y(ty), fl, (_wi_demo if _wi_demo >= 0 else None), (1.0 if sc < 1.5 else (1.45 if _wi_demo >= 0 else 1.7)), sc < 1.5)
     if kind == 'barracks':
         for mi in range(max(0, len(dm['men']) - 1)):
             td_draw_soldier(cv, X(54 + (mi % 2) * 20), Y(50 + (mi // 2) * 18), 'rifle', 'P', 1.0 * sc, 1, False)
@@ -13834,6 +14624,9 @@ def td_draw_demo(cv, kind, dm, bx, by, sc=1.0, star=None):
             _qx, _qy = _dpt(max(0.0, pr - (0.28 if p['arc'] <= 0.01 else 0.08)))
             cv.create_line(X(_qx), Y(_qy), X(_px), Y(_py), fill='#ffcf7a', width=max(2, int(round(3 * sc))), capstyle='round')
             cv.create_line(X(_qx), Y(_qy), X(_px), Y(_py), fill='#fffbe0', width=max(1, int(round(1.2 * sc))), capstyle='round')
+        if _rk in TD_NEW_META:
+            _nqx, _nqy = _dpt(max(0.0, pr - 0.28))
+            td_draw_new_trail(cv, _rk, X(_nqx), Y(_nqy), X(_px), Y(_py), sc)
     for f in dm['fx']:
         k = min(1.0, f['t'] / max(0.05, f['dur']))
         if f.get('boom'):
@@ -13885,6 +14678,17 @@ TD_ARCH = {}
 TD_ORIG_CARDS = list(TD_CARDS)
 TD_ORIG_SET = set(TD_ORIG_CARDS)
 TD_NEW_CARDS = []
+TD_NEW_META = {}
+
+
+def td_new_style_cols(idx):
+    hue = (float(idx) * 137.508 + 9.0) % 360.0
+    c1 = colorsys.hsv_to_rgb(hue / 360.0, 0.62, 0.94)
+    c2 = colorsys.hsv_to_rgb(((hue + 148.0) % 360.0) / 360.0, 0.78, 1.0)
+    c3 = colorsys.hsv_to_rgb(((hue + 62.0) % 360.0) / 360.0, 0.58, 1.0)
+    def _hx(v):
+        return '#%02x%02x%02x' % (int(v[0] * 255), int(v[1] * 255), int(v[2] * 255))
+    return _hx(c1), _hx(c2), _hx(c3)
 
 
 def td_arch(kind):
@@ -13944,6 +14748,13 @@ def _td_install_extra_facilities():
             _arch = _archs[_i % len(_archs)]
             _key = 'x%02d%02d' % (_ci, _i)
             _name = _pref + _CAT_SUFFIX[_arch]
+            _idx = _ci * 25 + _i
+            _c1, _c2, _c3 = td_new_style_cols(_idx)
+            _dout = td_col_mix(_c1, '#061018', 0.62)
+            TD_NEW_META[_key] = {'idx': _idx, 'v': _i, 'chassis': _i % 5, 'turret': (_i // 5) % 5, 'trail': _idx % 5,
+                                 'col': _c1, 'acc': _c2, 'alt': _c3, 'out': _dout,
+                                 'hi': td_col_mix(_c1, '#ffffff', 0.58), 'dk': td_col_mix(_c1, _dout, 0.55),
+                                 'mid': td_col_mix(_c1, _dout, 0.25)}
             B = TD_DEFS[_arch]
             _vr = 0.92 + 0.04 * (_i % 5)
             _fm = (0.90 + 0.18 * (_r - 1)) * _vr
@@ -13974,9 +14785,9 @@ def _td_install_extra_facilities():
             TD_ULT_DESC[_key] = TD_ULT_DESC.get(_arch, TD_ULT_DESC['mg'])
             if _arch in TD_PROD_SPECIAL:
                 TD_PROD_SPECIAL[_key] = TD_PROD_SPECIAL[_arch]
-            _sc1 = _scol[(_ci + _i) % len(_scol)]
-            _sc2 = _scol[(_ci + _i + 2) % len(_scol)]
-            _sc3 = _scol[(_ci + _i + 4) % len(_scol)]
+            _sc1 = _c2
+            _sc2 = _c3
+            _sc3 = td_col_mix(_c1, '#ffffff', 0.28)
             _sk1 = {'name': _name + '·改', 'price': 120, 'col': _sc1, 'desc': '大招强化：终极技能持续与威力+30%', 'eff': {'ult_dmg': 1.3, 'ult_dur': 1.5}}
             if _arch in TD_PRODUCERS:
                 _sk2 = {'name': _name + '·速产', 'price': 150, 'col': _sc2, 'desc': '产出强化：军费产出+25%、间隔-15%', 'eff': {'prod': 0.25, 'pspd': 0.15}}
@@ -14133,7 +14944,8 @@ def td_draw_codex(T):
                 continue
             D = TD_DEFS[kind]
             _rc = TD_RARITY_COL[TD_RARITY[kind]]
-            cv.create_rectangle(cx, cy, cx + 286, cy + 300, fill=_rc, outline='#ffffff', width=2)
+            _up = td_can_upgrade(kind)
+            cv.create_rectangle(cx, cy, cx + 286, cy + 300, fill=_rc, outline=('#ff9a3c' if _up else '#ffffff'), width=(4 if _up else 2))
             cv.create_rectangle(cx, cy, cx + 286, cy + 34, fill=td_col_mix(_rc, '#0b1219', 0.16), outline='')
             _lv = td_level(kind)
             cv.create_text(cx + 12, cy + 17, anchor='w', text=D['name'], fill=('#0b1620' if _lv >= 1 else '#46545e'), font=('Microsoft YaHei', 14, 'bold'))
@@ -14159,10 +14971,10 @@ def td_draw_codex(T):
                 cv.create_rectangle(cx + 150, cy + 262, cx + 276, cy + 292, fill='#20323f', outline='#fff2a0')
                 cv.create_text(cx + 213, cy + 277, text='已满阶 ★5', fill='#ffe9a0', font=('Microsoft YaHei', 9, 'bold'))
             cv.create_text(cx + 16, cy + 270, anchor='w', text='持有 %s ×%d' % (TD_SHARD_SHORT[kind], _have), fill='#2a1f00', font=('Microsoft YaHei', 9, 'bold'))
-            cv.create_text(cx + 16, cy + 286, anchor='w', text='每阶属性 +22%', fill='#22343f', font=('Microsoft YaHei', 7))
+            cv.create_text(cx + 16, cy + 286, anchor='w', text=('★ 可升级 · 每阶+22%' if _up else '每阶属性 +22%'), fill=('#8a4b00' if _up else '#22343f'), font=('Microsoft YaHei', 7, 'bold' if _up else 'normal'))
         cv.create_rectangle(0, 710, TD_W, TD_H, fill='#101822', outline='')
         td_draw_cat_tabs(cv, _cat, 716, 744, 24, 1196)
-        cv.create_text(620, 764, text='上下滑动 · 当前分类 %s：%d 种（共 %d 种设施）· 强度 白<绿<蓝<紫<橙 · 点击卡片查看升阶详情与演示' % (_cat, len(_cards), len(TD_CARDS)), fill='#9fc3f0', font=('Microsoft YaHei', 8, 'bold'))
+        cv.create_text(620, 764, text='上下滑动 · 当前分类 %s：%d 种（共 %d 种设施）· 可升级设施优先置顶 · 强度 白<绿<蓝<紫<橙 · 点击卡片查看升阶详情与演示' % (_cat, len(_cards), len(TD_CARDS)), fill='#9fc3f0', font=('Microsoft YaHei', 8, 'bold'))
         _msg = T.get('codex_msg')
         if _msg:
             cv.create_text(620, 778, text=_msg[0], fill=_msg[1], font=('Microsoft YaHei', 9, 'bold'))
