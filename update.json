@@ -5,6 +5,7 @@
   "notes": "修复我方器械血条与护盾显示：器械血条常显（受损按比例缩短，低血变色）；野战医院超量治疗（最高120%）显示为青色护盾条与护盾光环；战斗存档读档保留护盾耐久。",
   "url": "https://github.com/aohu20/fenghuo-jiangshan/releases/download/v3.85/fenghuo_jiangshan.py",
   "mirrors": [
+    "https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@3.85/fenghuo_jiangshan.py",
     "https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@main/fenghuo_jiangshan.py",
     "https://ghproxy.net/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py",
     "https://gh-proxy.com/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py",
