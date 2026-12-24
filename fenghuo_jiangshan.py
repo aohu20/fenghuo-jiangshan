@@ -31,11 +31,11 @@ RIVER_Y0, RIVER_Y1 = 292, 388
 RIVER_BX0, RIVER_BX1 = 560, 730
 
 LEGION_CAP = 200
-VER = '3.87'
+VER = '3.88'
 UPDATE_TOPIC = 'fhjs-update-k9m2x7'
 UPDATE_MANIFEST_URL = 'https://ntfy.sh/' + UPDATE_TOPIC + '/json?poll=1&since=all'
 UPDATE_SOURCES = [
-    'https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@3.87/update.json',
+    'https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@3.88/update.json',
     'https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/update.json',
     'https://ghproxy.net/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/update.json',
     'https://gh-proxy.com/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/update.json',
@@ -1313,7 +1313,7 @@ def init_game():
         G['player']['armies'][0]['squads'].append(make_squad('boat'))
         G['player']['armies'][0]['squads'].append(make_squad('warship'))
         G['cities'][pcid]['port'] = True
-    G['td_level'] = {k: (1 if k in ('mg', 'wall', 'trap', 'onegun', 'depot') else 0) for k in TD_CARDS}
+    G['td_level'] = {k: (1 if (k not in TD_ORIG_SET or k in ('mg', 'wall', 'trap', 'onegun', 'depot')) else 0) for k in TD_CARDS}
     G['td_unlock_v2'] = 1
     G['td_shards_by'] = {k: 0 for k in TD_CARDS}
     G['td_shards'] = 0
@@ -8559,7 +8559,7 @@ def td_ensure_prog():
         G['td_unlock_v2'] = 1
     else:
         for k in TD_CARDS:
-            G['td_level'].setdefault(k, 1 if k in ('trap', 'onegun', 'depot') else 0)
+            G['td_level'].setdefault(k, 1 if (k not in TD_ORIG_SET or k in ('trap', 'onegun', 'depot')) else 0)
     _wp_old = G.get('td_prog', 1)
     _warr = G.get('td_world_prog')
     if not isinstance(_warr, list):
@@ -8870,7 +8870,7 @@ def td_gacha_draw(n):
     td_funds_add(-cost)
     out = []
     for _ in range(n):
-        kind = random.choice(TD_CARDS)
+        kind = td_rand_card_kind()
         r = random.random()
         if r < 0.60:
             cnt = random.randint(1, 2)
@@ -8939,7 +8939,7 @@ def td_shard_get(kind):
 def td_shard_add(kind, n):
     td_ensure_prog()
     if kind not in TD_CARDS:
-        kind = random.choice(TD_CARDS)
+        kind = td_rand_card_kind()
     G['td_shards_by'][kind] = int(G['td_shards_by'].get(kind, 0)) + int(n)
     G['td_shards'] = sum(G['td_shards_by'].values())
     return G['td_shards_by'][kind]
@@ -8978,24 +8978,33 @@ def td_synth_pick_list(T):
     return pk
 
 
-def td_synth_probs(picks):
+TD_SYNTH_ADV_COST = 80
+TD_SYNTH_ADV_TOP = (0.0, 0.0, 0.08, 0.32, 0.60)
+
+
+def td_synth_probs(picks, adv=False):
     if not picks:
-        return tuple(v / 100.0 for v in TD_SYNTH_DIST[0])
-    q = sum(TD_RARITY.get(k, 1) for k in picks) / float(len(picks))
-    q = max(1.0, min(5.0, q))
-    lo = int(math.floor(q))
-    hi = min(5, lo + 1)
-    f = q - lo
-    a = TD_SYNTH_DIST[lo - 1]
-    b = TD_SYNTH_DIST[hi - 1]
-    raw = [max(0.0, (a[i] * (1.0 - f) + b[i] * f) / 100.0) for i in range(5)]
+        raw0 = [v / 100.0 for v in TD_SYNTH_DIST[0]]
+    else:
+        q = sum(TD_RARITY.get(k, 1) for k in picks) / float(len(picks))
+        q = max(1.0, min(5.0, q + (0.8 if adv else 0.0)))
+        lo = int(math.floor(q))
+        hi = min(5, lo + 1)
+        f = q - lo
+        a = TD_SYNTH_DIST[lo - 1]
+        b = TD_SYNTH_DIST[hi - 1]
+        raw0 = [max(0.0, (a[i] * (1.0 - f) + b[i] * f) / 100.0) for i in range(5)]
+    if adv:
+        raw = [0.72 * raw0[i] + 0.28 * TD_SYNTH_ADV_TOP[i] for i in range(5)]
+    else:
+        raw = list(raw0)
     tot = sum(raw) or 1.0
     return tuple(x / tot for x in raw)
 
 
-def td_synth_roll(picks, rng=None):
+def td_synth_roll(picks, rng=None, adv=False):
     rng = rng or random
-    probs = td_synth_probs(picks)
+    probs = td_synth_probs(picks, adv=adv)
     x = rng.random()
     rr = 5
     acc = 0.0
@@ -9007,7 +9016,14 @@ def td_synth_roll(picks, rng=None):
     pool = [k for k in TD_CARDS_ORDER if TD_RARITY.get(k, 1) == rr]
     if not pool:
         pool = list(TD_CARDS_ORDER)
-    return pool[int(rng.random() * len(pool)) % len(pool)]
+    w = [5.0 if k in TD_ORIG_SET else 1.0 for k in pool]
+    x2 = rng.random() * sum(w)
+    acc2 = 0.0
+    for k, wi in zip(pool, w):
+        acc2 += wi
+        if x2 < acc2:
+            return k
+    return pool[-1]
 
 
 def td_synth_check(picks):
@@ -9037,17 +9053,23 @@ def td_synth_mats_label(picks):
     return ' + '.join('%s×%d' % (TD_SHARDS[k], cnt[k]) for k in order)
 
 
-def td_synth_do(picks):
+def td_synth_do(picks, adv=False):
     ok, msg = td_synth_check(picks)
     if not ok:
         return False, msg, None
+    if adv:
+        _fd = td_funds_get()
+        if _fd < TD_SYNTH_ADV_COST:
+            return False, '高级合成需要 %d 经费（当前仅 %d 经费）' % (TD_SYNTH_ADV_COST, _fd), None
+        td_funds_add(-TD_SYNTH_ADV_COST)
     picks = list(picks)
     for k in picks:
         G['td_shards_by'][k] = int(G['td_shards_by'].get(k, 0) or 0) - 1
-    res = td_synth_roll(picks)
+    res = td_synth_roll(picks, adv=adv)
     G['td_shards_by'][res] = int(G['td_shards_by'].get(res, 0) or 0) + 1
     G['td_shards'] = sum(int(v or 0) for v in G['td_shards_by'].values())
-    return True, '合成成功：消耗 %s → 随机获得 1 张%s（%s）！' % (td_synth_mats_label(picks), TD_SHARDS[res], TD_RARITY_NAMES[TD_RARITY[res]]), res
+    _tag = ('高级合成（消耗%d经费）' % TD_SYNTH_ADV_COST) if adv else '普通合成'
+    return True, '%s成功：消耗 %s → 随机获得 1 张%s（%s）！' % (_tag, td_synth_mats_label(picks), TD_SHARDS[res], TD_RARITY_NAMES[TD_RARITY[res]]), res
 
 
 def td_skill_short(kind, star):
@@ -9320,9 +9342,9 @@ def td_build(T, col, row, kind):
     _skhp = 1.0 + float(td_skin_eff(kind).get('hp', 0.0))
     T['defs'].append({'id': T['seq'], 'kind': kind, 'col': col, 'row': row, 'x': x, 'y': y,
                       'star': star, 'invest': cost,
-                      'hp': D['hp'] * sm * _skhp * (2.0 if (kind in ('wall', 'bunker') and star >= 5) else 1.0),
-                      'maxhp': D['hp'] * sm * _skhp * (2.0 if (kind in ('wall', 'bunker') and star >= 5) else 1.0),
-                      'cd': (0.55 if kind == 'onegun' else 0.2), 'flash': 0.0, 'sold_cd': 0.0, 'lane': row, 'ult_cd': 2.0 if kind in ('mg', 'missile', 'hospital') else 0.5, 'shotn': 0,
+                      'hp': D['hp'] * sm * _skhp * (2.0 if (td_arch(kind) in ('wall', 'bunker') and star >= 5) else 1.0),
+                      'maxhp': D['hp'] * sm * _skhp * (2.0 if (td_arch(kind) in ('wall', 'bunker') and star >= 5) else 1.0),
+                      'cd': (0.55 if td_arch(kind) == 'onegun' else 0.2), 'flash': 0.0, 'sold_cd': 0.0, 'lane': row, 'ult_cd': 2.0 if td_arch(kind) in ('mg', 'missile', 'hospital') else 0.5, 'shotn': 0,
                       'prod_cd': 0.8, 'prod_boost': 0.0, 'prod_ult_cd': float((TD_PROD_SPECIAL.get(kind) or ('', 12.0, 0.0))[1]), 'prod_n': 0,
                       'shp': 0.0, 'shp_max': 0.0, 'sh_t': 0.0, 'sh_break': 0.0})
     T['seq'] += 1
@@ -9331,7 +9353,7 @@ def td_build(T, col, row, kind):
     td_snd('click', 0.05)
     td_fx(T, 'ring', x, y, '', 0.4, 40.0)
     if star >= 4 and random.random() < 0.35:
-        if kind == 'trap':
+        if td_arch(kind) == 'trap':
             td_fx(T, 'text', x, y - 30, '★4 伺机引爆！', 1.0)
             td_trap_explode(T, T['defs'][-1], 1.0, True, '伺机引爆！')
         else:
@@ -9359,7 +9381,7 @@ def td_upgrade(T, d):
     if cur >= 1 and 'hp' in d:
         old = td_star_mul(cur)
         sm = td_star_mul(nst)
-        d['maxhp'] = D['hp'] * sm * (1.0 + float(td_skin_eff(kind).get('hp', 0.0))) * (2.0 if (kind in ('wall', 'bunker') and nst >= 5) else 1.0)
+        d['maxhp'] = D['hp'] * sm * (1.0 + float(td_skin_eff(kind).get('hp', 0.0))) * (2.0 if (td_arch(kind) in ('wall', 'bunker') and nst >= 5) else 1.0)
         d['hp'] = min(d['maxhp'], d['hp'] / old * sm + d['maxhp'] * 0.15)
     if nst == 1:
         td_fx(T, 'text', d['x'], d['y'] - 28, '解锁 ★1！', 1.0)
@@ -9373,7 +9395,10 @@ def td_upgrade(T, d):
 def td_codex_upgrade(T, kind):
     cur = td_level(kind)
     D = TD_DEFS[kind]
-    cx, cy, bx, by = td_demo_geo(kind)
+    _cards = td_codex_cards(T) if 'td_codex_cards' in globals() else TD_CARDS_ORDER
+    _idx = _cards.index(kind) if kind in _cards else 0
+    cx = 24 + (_idx % 4) * 302
+    cy = 92 + (_idx // 4) * 318 - int(T.get('codex_scroll', 0) or 0)
     d = {'kind': kind, 'star': cur, 'x': cx + 143, 'y': cy + 40}
     if cur >= TD_MAXSTAR:
         T['codex_msg'] = ('%s 已满阶 ★5' % D['name'], '#c9a25a')
@@ -9470,7 +9495,7 @@ def td_trap_explode(T, d, mult=1.0, consume=True, txt='陷阱引爆！'):
 
 
 def td_onegun_fire(T, d, mult=1.0, consume=True, txt='重炮发射！'):
-    kind = 'onegun'
+    kind = d['kind']
     D = TD_DEFS[kind]
     st = max(1, int(d.get('star', 1)))
     sm = td_star_mul(st)
@@ -9539,15 +9564,16 @@ def td_onegun_fire(T, d, mult=1.0, consume=True, txt='重炮发射！'):
 
 
 def td_cast_ult(T, d, from_bean=False):
-    kind = d['kind']
-    D = TD_DEFS[kind]
+    _real = d['kind']
+    kind = td_arch(_real)
+    D = TD_DEFS[_real]
     st = d['star']
     sm = td_star_mul(max(1, st))
     if not any(q['id'] == d['id'] for q in T.get('defs', [])):
         return False
     d['ult_flash'] = 1.2
     x, y = d['x'], d['y']
-    _ske = td_skin_eff(kind)
+    _ske = td_skin_eff(_real)
     _skm = float(_ske.get('ult_dmg', 1.0))
     _skd = float(_ske.get('ult_dur', 1.0))
     _skw = _skm > 1.001
@@ -9735,17 +9761,18 @@ def td_sell(T, d):
 
 
 def td_shoot(T, d, tg, dmg_mult=1.0):
+    _ak = td_arch(d['kind'])
     D = TD_DEFS[d['kind']]
     sm = td_star_mul(d['star']) * dmg_mult
-    rng = D['range'] if d['kind'] in ('mg', 'mortar') else 999
+    rng = D['range'] if _ak in ('mg', 'mortar') else 999
     if D['splash'] > 0:
         spl = D['splash'] * (0.85 + 0.05 * d['star'])
-        if d['kind'] == 'cannon' and d['star'] >= 5:
+        if _ak == 'cannon' and d['star'] >= 5:
             spl *= 1.4
-        if d['kind'] == 'missile':
+        if _ak == 'missile':
             T['projs'].append({'x0': tg['x'] + random.uniform(-30, 30), 'y0': -60.0, 'x1': tg['x'], 'y1': tg['y'],
                                't': 0.0, 'dur': 0.55, 'arc': 0.0, 'missile': True,
-                               'hitdmg': D['dmg'] * sm, 'splash': spl, 'tg': tg, 'src': d['kind']})
+                               'hitdmg': D['dmg'] * sm, 'splash': spl, 'tg': tg, 'src': _ak})
         else:
             for _ in range(1):
                 x0 = d['x'] + random.uniform(-12, 12)
@@ -9755,7 +9782,7 @@ def td_shoot(T, d, tg, dmg_mult=1.0):
                 dd = math.hypot(x1 - x0, y1 - y0)
                 T['projs'].append({'x0': x0, 'y0': y0, 'x1': x1, 'y1': y1, 't': 0.0,
                                    'dur': 0.75 + random.random() * 0.15, 'arc': clamp(dd * 0.38, 70.0, 170.0),
-                                   'hitdmg': D['dmg'] * sm, 'splash': spl, 'tg': tg, 'src': d['kind']})
+                                   'hitdmg': D['dmg'] * sm, 'splash': spl, 'tg': tg, 'src': _ak})
     else:
         for _ in range(1):
             x0 = d['x'] + random.uniform(-5, 5)
@@ -9765,7 +9792,7 @@ def td_shoot(T, d, tg, dmg_mult=1.0):
             dd = math.hypot(x1 - x0, y1 - y0)
             T['projs'].append({'x0': x0, 'y0': y0, 'x1': x1, 'y1': y1, 't': 0.0,
                                'dur': clamp(dd / 1050.0, 0.05, 0.34), 'arc': 0.0,
-                               'hitdmg': D['dmg'] * sm, 'splash': 4.0, 'tg': tg, 'src': d['kind']})
+                               'hitdmg': D['dmg'] * sm, 'splash': 4.0, 'tg': tg, 'src': _ak})
     td_snd('shot', 0.05)
 
 
@@ -9809,7 +9836,7 @@ def td_prod_interval(T, d, _so=None):
     st = max(1, int(d.get('star', 1) or 1))
     _ske = td_skin_eff_fast(kind) if _so is None else _so
     _iv = float(P.get('cd', 2.0)) / (1.0 + float(_ske.get('pspd', 0.0)))
-    if kind == 'armory' and st >= 5 and T.get('state') == 'fight':
+    if td_arch(kind) == 'armory' and st >= 5 and T.get('state') == 'fight':
         _iv *= 0.7
     if d.get('prod_boost', 0.0) > 0:
         _iv *= 0.5
@@ -9826,18 +9853,19 @@ def td_prod_amount(T, d, use_boost=True, _so=None):
     amt = float(P.get('gold', 0.0)) * td_prod_star_mul(st)
     _ske = td_skin_eff_fast(kind) if _so is None else _so
     amt *= 1.0 + float(_ske.get('prod', 0.0))
-    if kind == 'exchange':
+    _pk = td_arch(kind)
+    if _pk == 'exchange':
         amt += float(P.get('wave', 5.0)) * float(max(1, int(T.get('wave', 1) or 1))) * td_star_mul(st)
-    elif kind == 'armory' and T.get('state') == 'fight':
+    elif _pk == 'armory' and T.get('state') == 'fight':
         amt *= float(P.get('fight_mul', 2.0) or 2.0)
-    elif kind == 'treasury':
+    elif _pk == 'treasury':
         _np = sum(1 for o in T.get('defs', []) if o is not d and o.get('kind') in TD_PRODUCERS and o.get('hp', 1) > 0)
         amt += float(P.get('per_prod', 8.0)) * _np * td_star_mul(st)
-    if kind != 'factory':
+    if _pk != 'factory':
         _bonus = 0.0
         _g5 = False
         for o in T.get('defs', []):
-            if o.get('kind') != 'factory' or o is d or o.get('hp', 1) <= 0:
+            if td_arch(o.get('kind')) != 'factory' or o is d or o.get('hp', 1) <= 0:
                 continue
             ost = max(1, int(o.get('star', 1) or 1))
             if ost >= 5:
@@ -9916,7 +9944,7 @@ def td_on_win(T):
         sh = int(D['shards'][st - 1])
         if first:
             td_funds_add(rw)
-            picks = [random.choice(TD_CARDS) for _ in range(sh)]
+            picks = [td_rand_card_kind() for _ in range(sh)]
             for _k in picks:
                 td_shard_add(_k, 1)
             T['world_reward_msg'] = '副本首通：经费 +%d · 随机碎片 ×%d' % (rw, sh)
@@ -10104,6 +10132,11 @@ def td_update(T, dt):
                 td_fx(T, 'boom', e['x'] + random.uniform(-8, 8), e['y'] + random.uniform(-8, 4), '', 0.22, 12.0)
     _wa = float(td_skin_eff_fast('watch').get('aura', 0.0))
     _sa = float(td_skin_eff_fast('signal').get('aura', 0.0))
+    for _sd0 in T['defs']:
+        if td_arch(_sd0['kind']) == 'watch':
+            _wa = max(_wa, float(td_skin_eff_fast(_sd0['kind']).get('aura', 0.0)))
+        elif td_arch(_sd0['kind']) == 'signal':
+            _sa = max(_sa, float(td_skin_eff_fast(_sd0['kind']).get('aura', 0.0)))
     _ak = (T.get('cmd_t', 0.0) > 0, _wa, _sa, tuple((d['id'], d['kind'], d['col'], d['row'], d.get('star', 1)) for d in T['defs']))
     if T.get('_auraKey') == _ak and T.get('_auraMap') is not None:
         aura = T['_auraMap']
@@ -10114,7 +10147,7 @@ def td_update(T, dt):
         for d in T['defs']:
             n = 0.0
             for o in T['defs']:
-                if o['kind'] != 'watch' or o['id'] == d['id']:
+                if td_arch(o['kind']) != 'watch' or o['id'] == d['id']:
                     continue
                 ost = o['star']
                 near = abs(o['col'] - d['col']) <= 1 and abs(o['row'] - d['row']) <= 1
@@ -10122,17 +10155,19 @@ def td_update(T, dt):
                     near = True
                 if not near:
                     continue
-                n += 0.2 if ost < 2 else (0.3 if ost == 2 else (0.45 if ost < 5 else 0.5))
+                _om = min(1.6, float(TD_DEFS.get(o['kind'], {}).get('fac_mul', 1.0) or 1.0))
+                n += (0.2 if ost < 2 else (0.3 if ost == 2 else (0.45 if ost < 5 else 0.5))) * _om
             n += _wa
             aura[d['id']] = 1.0 + n
             if T.get('cmd_t', 0.0) > 0:
                 aura[d['id']] *= 1.5
             spd_aura[d['id']] = 0.0
         for o in T['defs']:
-            if o['kind'] != 'signal':
+            if td_arch(o['kind']) != 'signal':
                 continue
             ost = o['star']
-            amp = (0.25 if ost < 2 else (0.30 if ost == 2 else 0.40)) + _sa
+            _om = min(1.6, float(TD_DEFS.get(o['kind'], {}).get('fac_mul', 1.0) or 1.0))
+            amp = ((0.25 if ost < 2 else (0.30 if ost == 2 else 0.40))) * _om + _sa
             for d in T['defs']:
                 if d['id'] != o['id'] and abs(o['col'] - d['col']) <= 1 and abs(o['row'] - d['row']) <= 1:
                     spd_aura[d['id']] = spd_aura.get(d['id'], 0.0) + amp
@@ -10151,11 +10186,12 @@ def td_update(T, dt):
                 td_cast_ult(T, _dd)
     for d in T['defs']:
         D = TD_DEFS[d['kind']]
-        if d['kind'] == 'trap':
+        _dk = td_arch(d['kind'])
+        if _dk == 'trap':
             if any(e.get('hp', 0) > 0 and e['row'] == d['row'] and abs(e['x'] - d['x']) <= 50 for e in T['enemies']):
                 td_trap_explode(T, d)
             continue
-        if d['kind'] == 'onegun':
+        if _dk == 'onegun':
             if any(e.get('hp', 0) > 0 for e in T['enemies']):
                 d['cd'] = float(d.get('cd', 0.55)) - dt
                 if d['cd'] <= 0:
@@ -10172,7 +10208,7 @@ def td_update(T, dt):
         st = d['star']
         if D['dmg'] > 0:
             d['cd'] -= dt
-            if d['kind'] == 'mg' and st >= 5:
+            if _dk == 'mg' and st >= 5:
                 d['ult_cd'] -= dt
                 if d['ult_cd'] <= 0:
                     d['ult_cd'] = 6.0
@@ -10195,7 +10231,7 @@ def td_update(T, dt):
                 for e in T['enemies']:
                     if e.get('hp', 0) <= 0:
                         continue
-                    if d['kind'] == 'mg' and e['row'] != d['row']:
+                    if _dk == 'mg' and e['row'] != d['row']:
                         continue
                     dist = math.hypot(e['x'] - d['x'], e['y'] - d['y'])
                     if dist <= _krng:
@@ -10206,7 +10242,7 @@ def td_update(T, dt):
                     _am = aura.get(d['id'], 1.0)
                     _sm = td_star_mul(st) * _am * _skdm
                     _spd = (1.0 + spd_aura.get(d['id'], 0.0) + (1.5 if T.get('speed_boost_t', 0.0) > 0 else 0.0) + float(_ske.get('spd', 0.0))) * td_world_spd_mul(T.get('world'))
-                    _nk = d['kind']
+                    _nk = _dk
                     d['flash'] = 0.08
                     d['shotn'] = d.get('shotn', 0) + 1
                     if _nk in ('flamer', 'laser', 'tesla', 'sniper', 'icetower', 'cannon', 'minigun', 'bunker', 'minefield', 'artillery', 'drone'):
@@ -10325,14 +10361,14 @@ def td_update(T, dt):
                                                    'arc': 0.0, 'hitdmg': D['dmg'] * _sm * (1.25 if st >= 3 else 1.0) * (1.3 if _ub else 1.0), 'splash': 34.0, 'tg': e, 'src': 'drone'})
                             td_snd('shot', 0.05)
                     else:
-                        d['cd'] = D['cd'] / (2.5 if (d['kind'] == 'mg' and _ub) else 1.0) * (0.5 if (d['kind'] == 'mortar' and _ub) else 1.0) / _spd
+                        d['cd'] = D['cd'] / (2.5 if (_dk == 'mg' and _ub) else 1.0) * (0.5 if (_dk == 'mortar' and _ub) else 1.0) / _spd
                         dm = 1.0
-                        if d['kind'] == 'mg' and _ub:
+                        if _dk == 'mg' and _ub:
                             dm *= 1.3
-                        if d['kind'] == 'mortar' and st >= 3:
+                        if _dk == 'mortar' and st >= 3:
                             dm = 1.25
                         td_shoot(T, d, tg, _am * dm * _skdm)
-                        if d['kind'] == 'mg' and st >= 2 and d['shotn'] % (4 if st >= 3 else 5) == 0:
+                        if _dk == 'mg' and st >= 2 and d['shotn'] % (4 if st >= 3 else 5) == 0:
                             pier = D['dmg'] * td_star_mul(st) * _am * (2.0 if st >= 3 else 1.0)
                             for e2 in T['enemies']:
                                 if e2['row'] == d['row'] and e2['hp'] > 0:
@@ -10342,19 +10378,19 @@ def td_update(T, dt):
                                     e2['hit'] = 0.12
                             T['projs'].append({'x0': d['x'], 'y0': d['y'], 'x1': TD_W - 20, 'y1': d['y'], 't': 0.0, 'dur': 0.22, 'arc': 0.0, 'src': 'mg'})
                             td_fx(T, 'text', d['x'], d['y'] - 30, '穿甲弹', 0.6)
-                        if d['kind'] == 'mortar' and st >= 2:
+                        if _dk == 'mortar' and st >= 2:
                             others = [e for e in cand if e is not tg and e.get('hp', 0) > 0]
                             others.sort(key=lambda e: e['x'])
                             for extra in others[:1 if st < 3 else 2]:
                                 td_shoot(T, d, extra, _am * 0.9)
-                        if d['kind'] == 'missile' and st >= 2:
+                        if _dk == 'missile' and st >= 2:
                             others = [e for e in T['enemies'] if e is not tg and e.get('hp', 0) > 0]
                             others.sort(key=lambda e: e['x'])
                             for extra in others[:1 if st < 3 else 2]:
                                 td_shoot(T, d, extra, _am * 0.8)
-                elif d['kind'] == 'minigun':
+                elif _dk == 'minigun':
                     d['spin'] = 0.0
-            if d['kind'] == 'mortar' and st >= 5:
+            if _dk == 'mortar' and st >= 5:
                 d['ult_cd'] -= dt
                 if d['ult_cd'] <= 0:
                     d['ult_cd'] = 5.0
@@ -10364,7 +10400,7 @@ def td_update(T, dt):
                         for e5 in es5:
                             T['projs'].append({'x0': d['x'] + random.uniform(-12, 12), 'y0': d['y'] - 10, 'x1': e5['x'] + random.uniform(-16, 16), 'y1': e5['y'] + random.uniform(-16, 16),
                                                't': 0.0, 'dur': 0.62, 'arc': 110.0, 'hitdmg': D['dmg'] * td_star_mul(st) * aura[d['id']] * 1.6, 'splash': 52.0, 'tg': e5, 'src': 'mortar'})
-            if d['kind'] == 'missile' and st >= 5:
+            if _dk == 'missile' and st >= 5:
                 d['ult_cd'] -= dt
                 if d['ult_cd'] <= 0:
                     best = None
@@ -10387,22 +10423,23 @@ def td_update(T, dt):
                                 e['hit'] = 0.2
                         td_fx(T, 'boom', best['x'], best['y'], '核弹头！', 0.7, 150.0)
                         T['projs'].append({'x0': best['x'], 'y0': -60.0, 'x1': best['x'], 'y1': best['y'], 't': 0.0, 'dur': 0.5, 'arc': 0.0, 'missile': True, 'src': 'missile'})
-        elif d['kind'] == 'barracks':
+        elif _dk == 'barracks':
             mine = [sd for sd in T['soldiers'] if sd['src'] == d['id'] and sd['hp'] > 0]
             maxs = 2 + (1 if st >= 2 else 0) + (1 if st >= 3 else 0)
             d['sold_cd'] -= dt
             if len(mine) < maxs and d['sold_cd'] <= 0:
                 d['sold_cd'] = 2.6 if st >= 5 else 4.0
-                sm = td_star_mul(st) * (1.3 if st >= 2 else 1.0) * (1.5 if st >= 3 else 1.0) * (2.0 if st >= 5 else 1.0)
+                sm = td_star_mul(st) * (1.3 if st >= 2 else 1.0) * (1.5 if st >= 3 else 1.0) * (2.0 if st >= 5 else 1.0) * float(D.get('fac_mul', 1.0) or 1.0)
                 T['soldiers'].append({'src': d['id'], 'x': d['x'] + 26, 'y': d['y'] + 8, 'row': d['row'], 'hp': 42.0 * sm, 'maxhp': 42.0 * sm, 'dps': 8.0 * sm, 'cd': 0.0})
-        elif d['kind'] == 'hospital':
-            hr = 16.0 * td_star_mul(st) * (1.5 if st >= 2 else 1.0) * (1.6 if st >= 3 else 1.0) * (1.0 + float(td_skin_eff_fast('hospital').get('aura', 0.0)))
+        elif _dk == 'hospital':
+            _hf = float(D.get('fac_mul', 1.0) or 1.0)
+            hr = 16.0 * td_star_mul(st) * (1.5 if st >= 2 else 1.0) * (1.6 if st >= 3 else 1.0) * (1.0 + float(td_skin_eff_fast(d['kind']).get('aura', 0.0))) * _hf
             for o in T['defs']:
                 if o['id'] != d['id'] and math.hypot(o['x'] - d['x'], o['y'] - d['y']) <= TD_DEF_SHIELD_RANGE and o['hp'] < o['maxhp']:
                     o['hp'] = min(o['maxhp'], o['hp'] + hr * dt)
             for sd in T['soldiers']:
                 if sd['hp'] < sd['maxhp'] and math.hypot(sd['x'] - d['x'], sd['y'] - d['y']) <= TD_DEF_SHIELD_RANGE:
-                    sd['hp'] = min(sd['maxhp'], sd['hp'] + 12.0 * dt)
+                    sd['hp'] = min(sd['maxhp'], sd['hp'] + 12.0 * dt * _hf)
             if st >= 5:
                 d['ult_cd'] -= dt
                 if d['ult_cd'] <= 0:
@@ -10433,7 +10470,7 @@ def td_update(T, dt):
                 if sd['cd'] <= 0:
                     _bub = src.get('ult_buff', 0.0) > 0
                     sd['cd'] = 0.25 if _bub else 0.5
-                    _sdd = sd['dps'] * (1.5 if _bub else 1.0) * (1.0 + float(td_skin_eff_fast('barracks').get('dmg', 0.0)))
+                    _sdd = sd['dps'] * (1.5 if _bub else 1.0) * (1.0 + float(td_skin_eff_fast(src.get('kind', 'barracks')).get('dmg', 0.0)))
                     _sdd_d = math.hypot(near['x'] - sd['x'], near['y'] - sd['y'])
                     T['projs'].append({'x0': sd['x'] + 10, 'y0': sd['y'] - 8, 'x1': near['x'], 'y1': near['y'], 't': 0.0,
                                        'dur': clamp(_sdd_d / 1250.0, 0.05, 0.18), 'arc': 0.0,
@@ -10591,7 +10628,7 @@ def td_update(T, dt):
                 else:
                     target['hp'] -= e.get('dps', E['dps']) * dt * _dps_mul
             if tkind == 'def':
-                if target.get('kind') == 'wall' and target.get('star', 1) >= 2:
+                if td_arch(target.get('kind')) == 'wall' and target.get('star', 1) >= 2:
                     rf = (0.5 if target['star'] < 3 else 1.0) * (1.0 + float(td_skin_eff_fast('wall').get('refl', 0.0)))
                     if target.get('ult_buff', 0.0) > 0:
                         rf *= 3.0
@@ -10599,7 +10636,7 @@ def td_update(T, dt):
                     td_enemy_damage(e, e.get('dps', E['dps']) * dt * rf)
                     if target['star'] >= 3:
                         e['slow_t'] = 0.8
-                if target.get('kind') == 'bunker' and target.get('star', 1) >= 5:
+                if td_arch(target.get('kind')) == 'bunker' and target.get('star', 1) >= 5:
                     e['killer'] = 'bunker'
                     td_enemy_damage(e, e.get('dps', E['dps']) * dt * 0.5)
             if target['hp'] <= 0 and tkind == 'def':
@@ -10684,7 +10721,7 @@ def td_update(T, dt):
                         if _efu > 0:
                             td_funds_add(_efu)
                         for _ei in range(_esn):
-                            td_shard_add(random.choice(TD_CARDS), 1)
+                            td_shard_add(td_rand_card_kind(), 1)
                         T['endless_reached'] = _ec
                         T['endless_funds'] = _efu
                         T['endless_shards'] = _esn
@@ -10746,30 +10783,32 @@ def td_update(T, dt):
             G['td_endless_best'] = _ebest
             T['wave'] = _cw + 1
             T['state'] = 'prep'
-            T['prep_t'] = 6.0
+            T['prep_t'] = 0.0
             _ewg = 45 + td_world_wave_gold(T.get('world'))
             T['gold'] += _ewg
             td_funds_add(15)
             _emsg = '第 %d 波已击退！+%d军费 +15经费 · 最高纪录 %d 波' % (_cw, _ewg, _ebest)
             if _cw % 3 == 0:
                 td_funds_add(60)
-                _eshk = random.choice(TD_CARDS)
+                _eshk = td_rand_card_kind()
                 td_shard_add(_eshk, 1)
                 _emsg += ' · 突破奖励：经费+60 %s碎片+1' % TD_SHARDS[_eshk]
             T['endless_msg'] = _emsg
             td_fx(T, 'text', TD_W / 2, 320, _emsg, 1.6)
+            td_start_wave(T)
             return
         if T['wave'] >= T.get('maxwave', 10):
             td_on_win(T)
             return
         T['wave'] += 1
         T['state'] = 'prep'
-        T['prep_t'] = 8.0
+        T['prep_t'] = 0.0
         _wgold = 45 + td_world_wave_gold(T.get('world'))
         T['gold'] += _wgold
         td_funds_add(20)
         td_ensure_prog()
-        td_fx(T, 'text', TD_W / 2, 320, '第 %d 波已击退！+%d军费 +20经费 · 备战 8 秒' % (T['wave'] - 1, _wgold), 1.4)
+        td_fx(T, 'text', TD_W / 2, 320, '第 %d 波已击退！+%d军费 +20经费 · 下一波来袭！' % (T['wave'] - 1, _wgold), 1.4)
+        td_start_wave(T)
         try:
             td_save_battle(T)
         except Exception:
@@ -10785,7 +10824,7 @@ TD_DEF_SHIELD_MAXMUL = 0.5
 
 def td_def_shield_caps(T):
     defs = T.get('defs') or []
-    hs = [h for h in defs if h.get('kind') == 'hospital' and h.get('hp', 0) > 0 and int(h.get('star', 1) or 1) >= 2]
+    hs = [h for h in defs if td_arch(h.get('kind')) == 'hospital' and h.get('hp', 0) > 0 and int(h.get('star', 1) or 1) >= 2]
     caps = {}
     if not hs:
         return caps
@@ -10797,7 +10836,8 @@ def td_def_shield_caps(T):
         for h in hs:
             hst = max(2, min(TD_MAXSTAR, int(h.get('star', 2) or 2)))
             if math.hypot(h['x'] - o['x'], h['y'] - o['y']) <= TD_DEF_SHIELD_RANGE:
-                cap = max(cap, base * TD_DEF_SHIELD_RATE[hst])
+                _hm = float(TD_DEFS.get(h.get('kind'), {}).get('fac_mul', 1.0) or 1.0)
+                cap = max(cap, base * TD_DEF_SHIELD_RATE[hst] * _hm)
         if cap > 0:
             caps[o['id']] = min(base * TD_DEF_SHIELD_MAXMUL, cap)
     return caps
@@ -10869,6 +10909,8 @@ def td_col_mix(a, b, t):
 
 
 def td_draw_base_fac(cv, kind, x, y, flash=False, s=1.0, pal=None):
+    if kind in TD_ARCH:
+        kind = TD_ARCH[kind]
     if pal is None:
         B = '#fff3c4' if flash else '#69a6ff'
         D = '#1d4176'
@@ -11223,7 +11265,7 @@ def td_draw_skin_def(cv, kind, x, y, flash=False, idx=None, scale=1.0):
         cv.create_oval(x + 37 * _s, y - 30 * _s, x + 44 * _s, y - 23 * _s, fill='#fffbe6', outline=_acc)
         cv.create_oval(x - 50 * _s, y + 8 * _s, x - 43 * _s, y + 15 * _s, fill=_acc, outline='')
         cv.create_oval(x + 43 * _s, y + 8 * _s, x + 50 * _s, y + 15 * _s, fill=_acc, outline='')
-    if kind in ('mg', 'flamer', 'laser', 'tesla', 'sniper', 'cannon', 'minigun', 'bunker', 'artillery', 'missile', 'onegun', 'drone'):
+    if td_arch(kind) in ('mg', 'flamer', 'laser', 'tesla', 'sniper', 'cannon', 'minigun', 'bunker', 'artillery', 'missile', 'onegun', 'drone'):
         cv.create_oval(x + 28 * _s, y - 24 * _s, x + 38 * _s, y - 14 * _s, fill=_acc, outline=_out, width=1)
         cv.create_oval(x + 31 * _s, y - 21 * _s, x + 35 * _s, y - 17 * _s, fill='#ffffff', outline='')
     if flash:
@@ -11255,7 +11297,7 @@ def td_make_chest(level, world=0, bonus=0):
     eff = min(30, lv + wd * 4 + max(0, int(bonus or 0)))
     rewards = []
     for _ in range(10):
-        k = random.choice(TD_CARDS)
+        k = td_rand_card_kind()
         lo = min(9, 1 + (eff - 1) // 2)
         hi = min(10, 2 + eff + (1 if eff >= 5 else 0))
         n = random.randint(lo, max(lo, hi))
@@ -11281,8 +11323,52 @@ def td_chest_finish(T):
     ch['rt'] = 0.0
 
 
-def td_draw_card_icon(cv, kind, cx, cy, scale=1.5, locked=False, flash=False):
+def td_draw_mini_fac_icon(cv, kind, cx, cy, locked=False):
+    _arch = TD_ARCH.get(kind, 'mg')
+    _c = '#4a5a6a' if locked else TD_CAT_COL.get(td_cat_of(kind), '#69a6ff')
+    _d = '#26343f' if locked else td_col_mix(_c, '#0b1219', 0.55)
+    _ink = '#f4f8ff' if not locked else '#8796a4'
+    cv.create_rectangle(cx - 15, cy - 13, cx + 15, cy + 15, fill=_d, outline=_c, width=2)
+    if _arch in ('mg', 'minigun', 'mortar', 'cannon', 'artillery', 'sniper', 'laser', 'flamer', 'icetower', 'tesla', 'missile', 'drone'):
+        cv.create_oval(cx - 6, cy - 1, cx + 5, cy + 10, fill=_c, outline=_ink, width=1)
+        if _arch in ('mortar', 'artillery', 'cannon', 'missile'):
+            cv.create_line(cx - 1, cy + 1, cx - 11, cy - 10, fill=_c, width=4, capstyle='round')
+            cv.create_line(cx - 8, cy - 12, cx + 1, cy - 4, fill=_ink, width=1)
+        else:
+            cv.create_line(cx + 1, cy + 2, cx + 12, cy - 6, fill=_c, width=4, capstyle='round')
+            cv.create_line(cx + 8, cy - 7, cx + 15, cy - 8, fill=_ink, width=1)
+    elif _arch in ('wall', 'bunker'):
+        cv.create_rectangle(cx - 11, cy, cx + 11, cy + 10, fill=_c, outline=_ink, width=1)
+        cv.create_rectangle(cx - 8, cy - 8, cx + 8, cy, fill=td_col_mix(_c, '#0b1219', 0.35), outline=_c, width=1)
+    elif _arch in ('barracks', 'watch', 'signal'):
+        cv.create_polygon(cx - 12, cy, cx, cy - 12, cx + 12, cy, fill=_c, outline=_ink)
+        cv.create_rectangle(cx - 7, cy, cx + 7, cy + 11, fill=_d, outline=_c, width=1)
+    elif _arch == 'hospital':
+        cv.create_rectangle(cx - 11, cy - 10, cx + 11, cy + 11, fill=_c, outline=_ink, width=1)
+        cv.create_rectangle(cx - 2, cy - 7, cx + 2, cy + 7, fill=('#ffffff' if not locked else '#94a3b2'), outline='')
+        cv.create_rectangle(cx - 7, cy - 2, cx + 7, cy + 2, fill=('#ffffff' if not locked else '#94a3b2'), outline='')
+    elif _arch == 'trap':
+        cv.create_polygon(cx, cy - 11, cx - 12, cy + 10, cx + 12, cy + 10, fill=_c, outline=_ink, width=1)
+        cv.create_text(cx, cy + 2, text='!', fill=_d, font=('Microsoft YaHei', 9, 'bold'))
+    elif _arch == 'onegun':
+        cv.create_rectangle(cx - 10, cy + 3, cx + 9, cy + 11, fill=_d, outline=_c, width=1)
+        cv.create_line(cx - 2, cy + 4, cx + 11, cy - 9, fill=_c, width=4, capstyle='round')
+    elif 'prod' in TD_DEFS.get(kind, {}):
+        cv.create_oval(cx - 9, cy - 9, cx + 9, cy + 9, fill=('#ffd35a' if not locked else '#5c6b7a'), outline=_ink, width=1)
+        cv.create_text(cx, cy, text='¥', fill=('#5a3a00' if not locked else '#1a242e'), font=('Microsoft YaHei', 10, 'bold'))
+    else:
+        cv.create_oval(cx - 8, cy - 8, cx + 8, cy + 8, fill=_c, outline=_ink, width=1)
+
+
+def td_draw_card_icon(cv, kind, cx, cy, scale=1.5, locked=False, flash=False, simple=False):
     cv.create_rectangle(cx - 20, cy - 27, cx + 20, cy + 27, fill=('#0b1118' if locked else '#0f1a25'), outline=('#223243' if locked else '#42607f'), width=1)
+    if kind in TD_ARCH:
+        if simple:
+            td_draw_mini_fac_icon(cv, kind, cx, cy + 1, locked)
+        else:
+            _cc = '#4a5a6a' if locked else TD_CAT_COL.get(td_cat_of(kind), '#69a6ff')
+            td_draw_base_fac(cv, TD_ARCH[kind], cx, cy + 1, flash, 0.42, (_cc, '#10202c', td_col_mix(_cc, '#ffffff', 0.6)))
+        return
     if kind == 'wall':
         col = '#3c4855' if locked else ('#c9d6df' if flash else '#6b5b3d')
         out = '#2a3948' if locked else '#c9b37a'
@@ -11439,10 +11525,10 @@ def td_draw_card_icon(cv, kind, cx, cy, scale=1.5, locked=False, flash=False):
         sol(TD_DTYPE.get(kind, 'rifle'), -2 if kind in ('mg', 'mortar') else 0, 3, scale * 1.02)
 
 
-def td_draw_card_icon_skinned(cv, kind, cx, cy, scale=1.5, locked=False, ensured=False):
+def td_draw_card_icon_skinned(cv, kind, cx, cy, scale=1.5, locked=False, ensured=False, simple=False):
     wi = -1 if locked else (td_skin_worn_idx_fast(kind) if ensured else td_skin_worn_idx(kind))
     if wi < 0:
-        td_draw_card_icon(cv, kind, cx, cy, scale, locked)
+        td_draw_card_icon(cv, kind, cx, cy, scale, locked, simple=simple)
         return
     _sx = cx + 10.0 * scale / 1.5
     _sy = cy + 7.0 * scale / 1.5
@@ -11666,10 +11752,10 @@ def td_load_battle(T):
         if _bmode == 'dungeon':
             _bdg = td_dung_clamp(pl.get('dungeon', 0))
             _bst = td_dung_stage_clamp(pl.get('dstage', lvl))
-            td_reset(T, _bst, _wld, dungeon=_bdg, dstage=_bst, mode='dungeon')
+            td_reset(T, _bst, _wld, dungeon=_bdg, dstage=_bst, mode='dungeon', auto_start=False)
         else:
             G['td_world'] = _wld
-            td_reset(T, lvl, _wld, mode='main')
+            td_reset(T, lvl, _wld, mode='main', auto_start=False)
         T['deck'] = list(G.get('td_deck') or TD_CARDS[:TD_DECK_BASE])
         if isinstance(pl.get('carts'), list):
             _cs = []
@@ -11736,7 +11822,7 @@ def td_load_battle(T):
         T['speed'] = 2 if int(pl.get('speed', 1)) == 2 else 1
         T['cds'] = {k: max(0.0, float(v)) for k, v in (pl.get('cds') or {}).items() if k in TD_CARDS}
         T['state'] = 'prep'
-        T['prep_t'] = max(3.0, float(pl.get('prep_t', 8.0)))
+        T['prep_t'] = 0.0
         T['enemies'] = []
         T['spawns'] = []
         T['spawn_t'] = 0.0
@@ -11829,14 +11915,14 @@ def td_draw_game(T):
             cv.create_oval(_cx - 7, 15, _cx + 7, 29, fill='#ffd35a', outline='#fff2b8', width=2)
         else:
             cv.create_oval(_cx - 7, 15, _cx + 7, 29, fill='#0d1620', outline='#5b6f86', width=2)
-    _st = {'prep': '备战 %.1fs' % max(0.0, T['prep_t']), 'fight': '进攻中', 'win': '胜利', 'lose': '失败'}[T['state']]
+    _st = {'prep': '准备', 'fight': '进攻中', 'win': '胜利', 'lose': '失败'}[T['state']]
     cv.create_text(570, 22, anchor='w', text='状态：' + _st, fill='#cfe4ff', font=('Microsoft YaHei', 11, 'bold'))
     if T.get('cmd_t', 0.0) > 0:
         cv.create_text(700, 22, anchor='w', text='全图指挥 %.1fs' % T['cmd_t'], fill='#ffe27a', font=('Microsoft YaHei', 10, 'bold'))
-    elif T.get('state') == 'prep' and int(T.get('wave', 1)) == 1:
+    else:
         _dkd = T.get('deck') or TD_CARDS[:TD_DECK_BASE]
-        cv.create_rectangle(700, 6, 858, 38, fill='#1f4a6e', outline='#6fb3e0')
-        cv.create_text(779, 22, text='选卡 %d/%d' % (len(_dkd), td_deck_max()), fill='#eaf6ff', font=('Microsoft YaHei', 10, 'bold'))
+        cv.create_rectangle(700, 6, 858, 38, fill='#182a3c', outline='#3a5270')
+        cv.create_text(779, 22, text='卡组 %d/%d' % (len(_dkd), td_deck_max()), fill='#9fc3f0', font=('Microsoft YaHei', 10, 'bold'))
     cv.create_rectangle(880, 6, 1020, 38, fill=('#3f8f78' if T['state'] == 'prep' else '#243447'), outline='#6fb39f')
     cv.create_text(950, 22, text=('开始第%d波' % T['wave']) if T['state'] == 'prep' else '战斗中', fill='#eafff6', font=('Microsoft YaHei', 11, 'bold'))
     cv.create_rectangle(1030, 6, 1100, 38, fill='#243447', outline='#5b6f86')
@@ -12179,7 +12265,7 @@ def td_draw_game(T):
         if _skwi >= 0:
             _skfc = TD_SKINS[kind][_skwi]['col']
             cv.create_rectangle(x0 + 3.5, y0 + 3.5, x1 - 3.5, y1 - 3.5, outline=_skfc, width=2)
-        td_draw_card_icon_skinned(cv, kind, _bcx, y0 + 28, 1.15, lv < 1, True)
+        td_draw_card_icon_skinned(cv, kind, _bcx, y0 + 28, 1.15, lv < 1, True, True)
         _ink = '#0b1620' if (afford and ready) else '#24323e'
         cv.create_text(_bcx, y0 + 63, text=D['name'], fill=_ink, font=('Microsoft YaHei', 8, 'bold'))
         if lv < 1:
@@ -12394,18 +12480,64 @@ def td_draw_dungeon(T):
         cv.create_text(620, 754, text='副本独立进度与首通奖励 · 解锁顺序：毒雾 → 熔炉 → 极夜 → 回廊 · 通关第 3 层解锁下一副本', fill='#8fa6bc', font=('Microsoft YaHei', 9, 'bold'))
 
 
+def td_cat_tabs_rects(x0=24, x1=1196, y0=706, y1=734):
+    names = ['全部'] + TD_CATS
+    n = len(names)
+    gap = 3
+    bw = (x1 - x0 - (n - 1) * gap) / float(n)
+    out = []
+    for i, name in enumerate(names):
+        bx0 = x0 + i * (bw + gap)
+        out.append((name, bx0, y0, bx0 + bw, y1))
+    return out
+
+
+def td_draw_cat_tabs(cv, active='全部', y0=706, y1=734, x0=24, x1=1196):
+    for name, bx0, by0, bx1, by1 in td_cat_tabs_rects(x0, x1, y0, y1):
+        on = (name == (active or '全部'))
+        cv.create_rectangle(bx0, by0, bx1, by1, fill=('#4a3a1c' if on else '#16283a'), outline=('#ffe27a' if on else '#3a5270'), width=(2 if on else 1))
+        cv.create_text((bx0 + bx1) / 2.0, (by0 + by1) / 2.0, text=TD_CAT_SHORT.get(name, name), fill=('#fff2b8' if on else '#9fc3f0'), font=('Microsoft YaHei', 8, 'bold'))
+
+
+def td_deck_filtered(T):
+    avail_all = td_deck_available()
+    cat = T.get('deck_cat', '全部') or '全部'
+    if cat != '全部' and cat in TD_CATS:
+        return [k for k in avail_all if td_cat_of(k) == cat]
+    return avail_all
+
+
 def td_draw_deck(T):
     cv = T['cv']
     cv.delete('all')
     cv.create_rectangle(0, 0, TD_W, TD_H, fill='#16301f', outline='')
     td_ensure_prog()
     dmx = td_deck_max()
-    wd_now = td_world_clamp(T.get('world', G.get('td_world', 0)))
-    avail = td_deck_available()
+    _ps = T.get('pending_start') if (T.get('deck_from') == 'prestart' and isinstance(T.get('pending_start'), dict)) else {}
+    if _ps:
+        _pv_mode = _ps.get('mode', T.get('mode', 'main')) or 'main'
+        _pv_dg = int(_ps.get('dungeon', T.get('dungeon', 0)) or 0)
+        _pv_lv = int(_ps.get('level', T.get('level', 1)) or 1)
+        _pv_dst = int(_ps.get('dstage', _pv_lv) or 1)
+        wd_now = td_world_clamp(_ps.get('world', T.get('world', G.get('td_world', 0))))
+        _pv_diff = _ps.get('diff', T.get('diff', G.get('td_diff', 0)))
+    else:
+        _pv_mode = T.get('mode', 'main') or 'main'
+        _pv_dg = int(T.get('dungeon', 0) or 0)
+        _pv_lv = int(T.get('level', 1) or 1)
+        _pv_dst = int(T.get('dstage', _pv_lv) or 1)
+        wd_now = td_world_clamp(T.get('world', G.get('td_world', 0)))
+        _pv_diff = T.get('diff', G.get('td_diff', 0))
+    avail_all = td_deck_available()
+    _dcat = T.get('deck_cat', '全部') or '全部'
+    if _dcat != '全部' and _dcat not in TD_CATS:
+        _dcat = '全部'
+        T['deck_cat'] = '全部'
+    avail = [k for k in avail_all if _dcat == '全部' or td_cat_of(k) == _dcat]
     dk = list(G.get('td_deck') or TD_CARDS[:TD_DECK_BASE])
-    dk = [k for k in dk if k in avail]
-    if not dk and avail:
-        dk = list(avail[:dmx])
+    dk = [k for k in dk if k in avail_all]
+    if not dk and avail_all:
+        dk = list(avail_all[:dmx])
     if dk != list(G.get('td_deck') or []):
         G['td_deck'] = list(dk)
     _rows = (len(avail) + TD_DECK_COLS - 1) // TD_DECK_COLS
@@ -12424,7 +12556,7 @@ def td_draw_deck(T):
         cv.create_rectangle(cx + TD_DECK_CW - 36, cy + 8, cx + TD_DECK_CW - 8, cy + 28, fill='#0b1219', outline=_rc, width=1)
         cv.create_text(cx + TD_DECK_CW - 22, cy + 18, text=TD_RARITY_NAMES[TD_RARITY[kind]], fill=_rc, font=('Microsoft YaHei', 9, 'bold'))
         cv.create_text(cx + 94, cy + 24, text=D['name'], fill='#0b1620', font=('Microsoft YaHei', 15, 'bold'))
-        cv.create_text(cx + 94, cy + 47, text='★%d' % lv, fill='#1d3345', font=('Microsoft YaHei', 10, 'bold'))
+        cv.create_text(cx + 94, cy + 47, text='★%d · %s' % (lv, TD_CAT_SHORT.get(td_cat_of(kind), '其他')), fill='#1d3345', font=('Microsoft YaHei', 10, 'bold'))
         td_draw_card_icon_skinned(cv, kind, cx + TD_DECK_CW // 2, cy + 96, 1.5, False)
         cv.create_text(cx + TD_DECK_CW // 2, cy + 140, text='%d 军费 · %s' % (td_build_cost(kind, wd_now), D['desc']), fill='#142633', font=('Microsoft YaHei', 9), width=TD_DECK_CW - 20, justify='center', anchor='n')
         cv.create_text(cx + TD_DECK_CW // 2, cy + 184, text=td_skill_short(kind, max(1, lv)), fill='#123c2a', font=('Microsoft YaHei', 8), width=TD_DECK_CW - 20, justify='center', anchor='n')
@@ -12437,8 +12569,8 @@ def td_draw_deck(T):
     cv.create_rectangle(0, 0, TD_W, 176, fill='#16324a', outline='')
     cv.create_rectangle(0, 170, TD_W, 176, fill='#2f6a48', outline='')
     if dmx > 9:
-        cv.create_text(620, 19, text='选 卡 · 出战卡组（植物大战僵尸式选卡）', fill='#ffe27a', font=('Microsoft YaHei', 20, 'bold'))
-        cv.create_text(620, 39, text='从 %d 种已解锁设施中挑选最多 %d 张卡带入战斗 · 滚轮 / 右侧滑动条浏览 · 点卡片放入/移出卡槽' % (len(avail), dmx), fill='#bfe4ff', font=('Microsoft YaHei', 8, 'bold'))
+        cv.create_text(620, 13, text='选 卡 · 出战卡组（战前选卡 · 开局即战）', fill='#ffe27a', font=('Microsoft YaHei', 16, 'bold'))
+        cv.create_text(620, 33, text='从 %d 种已解锁设施中挑选最多 %d 张卡 · 分类：%s（%d 种）· 滚轮/滑动条浏览 · 点卡片放入/移出' % (len(avail_all), dmx, _dcat, len(avail)), fill='#bfe4ff', font=('Microsoft YaHei', 7, 'bold'))
         _cols = 9
         _gap = 4
         _bw = (1160 - (_cols - 1) * _gap) // _cols
@@ -12459,8 +12591,8 @@ def td_draw_deck(T):
             else:
                 cv.create_text(sx + 22 + (_bw - 22) / 2, sy + 15, text='空槽', fill='#3f5670', font=('Microsoft YaHei', 8, 'bold'))
     else:
-        cv.create_text(620, 21, text='选 卡 · 出战卡组（植物大战僵尸式选卡）', fill='#ffe27a', font=('Microsoft YaHei', 21, 'bold'))
-        cv.create_text(620, 43, text='从 %d 种已解锁设施中挑选最多 %d 张卡带入战斗 · 滚轮 / 右侧滑动条浏览 · 点卡片放入/移出卡槽' % (len(avail), dmx), fill='#bfe4ff', font=('Microsoft YaHei', 9, 'bold'))
+        cv.create_text(620, 15, text='选 卡 · 出战卡组（战前选卡 · 开局即战）', fill='#ffe27a', font=('Microsoft YaHei', 18, 'bold'))
+        cv.create_text(620, 43, text='从 %d 种已解锁设施中挑选最多 %d 张卡 · 分类：%s（%d 种）· 滚轮/滑动条浏览 · 点卡片放入/移出' % (len(avail_all), dmx, _dcat, len(avail)), fill='#bfe4ff', font=('Microsoft YaHei', 8, 'bold'))
         pitch = min(168, int(1160 / max(1, dmx)))
         bw = min(150, pitch - 12)
         start_x = (TD_W - dmx * pitch) // 2 + max(0, (pitch - bw) // 2)
@@ -12479,20 +12611,21 @@ def td_draw_deck(T):
             else:
                 cv.create_text(sx + bw / 2, sy + 30, text='空 卡 槽', fill='#3f5670', font=('Microsoft YaHei', 10, 'bold'))
     try:
-        lv_now = max(1, min(TD_LEVELS, int(T.get('level', 1) or 1)))
+        lv_now = max(1, min(TD_LEVELS, int(_pv_lv)))
     except Exception:
         lv_now = 1
-    if td_is_dungeon(T):
-        _dgd = td_dung_clamp(T.get('dungeon', 0))
-        _dst = td_dung_stage_clamp(T.get('dstage', lv_now))
+    if _pv_mode == 'dungeon':
+        _dgd = td_dung_clamp(_pv_dg)
+        _dst = td_dung_stage_clamp(_pv_dst)
         mw_now = td_dung_maxwave(_dgd, _dst)
         ens = td_level_enemy_types(_dst, wd_now, mode='dungeon', dungeon=_dgd)
-        _ehdr = '本关敌人 · 副本·%s %d/%d层（%d波 %d阶）' % (TD_DUNGEONS[_dgd]['short'], _dst, TD_DUNG_STAGES, mw_now, td_dung_tier(T))
+        try:
+            _dtier = max(1, min(10, int(TD_DUNGEONS[_dgd]['tiers'][_dst - 1])))
+        except Exception:
+            _dtier = 1
+        _ehdr = '本关敌人 · 副本·%s %d/%d层（%d波 %d阶）' % (TD_DUNGEONS[_dgd]['short'], _dst, TD_DUNG_STAGES, mw_now, _dtier)
     else:
-        _didx = td_diff_idx(T.get('diff', G.get('td_diff', 0)))
-        mw_now = td_world_maxwave(lv_now)
-        ens = td_level_enemy_types(lv_now, wd_now)
-        _didx = td_diff_idx(T.get('diff', G.get('td_diff', 0)))
+        _didx = td_diff_idx(_pv_diff)
         mw_now = td_world_maxwave(lv_now)
         ens = td_level_enemy_types(lv_now, wd_now)
         _spn = TD_ENEMIES[td_world_special(wd_now)]['name']
@@ -12513,21 +12646,40 @@ def td_draw_deck(T):
     cv.create_text(1210, 131, anchor='e', text='共 %d 类' % len(ens), fill='#9fc8e8', font=('Microsoft YaHei', 8, 'bold'))
     cv.create_rectangle(0, 592, TD_W, TD_H, fill='#16301f', outline='')
     _names = ' / '.join(TD_DEFS[k]['name'] for k in dk)
-    cv.create_text(620, 612, text='当前卡组 %d / %d：%s' % (len(dk), dmx, _names), fill='#ffe2a0', font=('Microsoft YaHei', 11, 'bold'))
+    if len(_names) > 74:
+        _names = _names[:73] + '…'
+    cv.create_text(620, 612, text='当前卡组 %d / %d：%s' % (len(dk), dmx, _names), fill='#ffe2a0', font=('Microsoft YaHei', 10 if len(dk) > 10 else 11, 'bold'))
     _rule = td_world_rule(wd_now)
-    if td_is_dungeon(T):
-        _dgd2 = td_dung_clamp(T.get('dungeon', 0))
+    if _pv_mode == 'dungeon':
+        _dgd2 = td_dung_clamp(_pv_dg)
         _dD2 = TD_DUNGEONS[_dgd2]
-        _rline = '副本规则：%s（%s） · 场地特性：%s（%s） · 滚轮浏览已解锁 %d 种设施' % (_dD2['rule_name'], _dD2['rule_desc'], _rule['name'], _rule['desc'], len(avail))
+        _rline = '副本规则：%s（%s） · 场地特性：%s（%s） · 当前分类 %s：%d 种（已解锁 %d 种）' % (_dD2['rule_name'], _dD2['rule_desc'], _rule['name'], _rule['desc'], _dcat, len(avail), len(avail_all))
     else:
-        _didx2 = td_diff_idx(T.get('diff', G.get('td_diff', 0)))
-        _rline = '%s主线（%s） · 时空特性：%s（%s） · 强度：白<绿<蓝<紫<橙 · 滚轮浏览 %d 种设施' % (TD_DIFFS[_didx2]['name'], TD_DIFFS[_didx2]['tier_text'], _rule['name'], _rule['desc'], len(avail))
+        _didx2 = td_diff_idx(_pv_diff)
+        _rline = '%s主线（%s） · 时空特性：%s（%s） · 强度：白<绿<蓝<紫<橙 · 当前分类 %s：%d 种（已解锁 %d 种）' % (TD_DIFFS[_didx2]['name'], TD_DIFFS[_didx2]['tier_text'], _rule['name'], _rule['desc'], _dcat, len(avail), len(avail_all))
     cv.create_text(620, 634, text=_rline, fill='#8fd0a0', font=('Microsoft YaHei', 8))
     if T.get('deck_msg'):
         cv.create_text(620, 658, text=T['deck_msg'], fill='#ff9a8a', font=('Microsoft YaHei', 10, 'bold'))
     cv.create_rectangle(480, 682, 760, 738, fill='#2f7a5a', outline='#9be37a', width=2)
-    cv.create_text(620, 710, text=('开始战斗 ▶' if T.get('deck_from') == 'battle' else '返回主页'), fill='#eafff6', font=('Microsoft YaHei', 16, 'bold'))
+    cv.create_text(620, 710, text=('开始战斗 ▶' if T.get('deck_from') in ('battle', 'prestart') else '返回主页'), fill='#eafff6', font=('Microsoft YaHei', 16, 'bold'))
+    if T.get('deck_from') == 'prestart':
+        cv.create_rectangle(30, 10, 132, 40, fill='#243447', outline='#5b6f86', width=1)
+        cv.create_text(81, 25, text='← 取消', fill='#dfe8f2', font=('Microsoft YaHei', 10, 'bold'))
+    td_draw_cat_tabs(cv, _dcat, 744, 774, 24, 1216)
     td_draw_scrollbar(cv, _ms, _sc, 176, 592)
+
+
+def td_open_prestart(T, **kw):
+    td_ensure_prog()
+    T['pending_start'] = dict(kw)
+    T['deck_from'] = 'prestart'
+    T['deck_cat'] = '全部'
+    T['deck_scroll'] = 0
+    T['deck_msg'] = None
+    T['screen'] = 'deck'
+    T['last'] = time.time()
+    td_snd('click', 0.02)
+    td_draw_deck(T)
 
 
 def td_draw_settings(T):
@@ -12553,7 +12705,14 @@ def td_draw_settings(T):
 
 
 def td_synth_cell(idx, side=0, sc=0):
-    return 26 + (int(idx) % 5) * 148, 152 + (int(idx) // 5) * 90
+    return 26 + (int(idx) % 5) * 148, 176 + (int(idx) // 5) * 84
+
+
+def td_synth_cards(T):
+    _cat = T.get('synth_cat', '全部') or '全部'
+    if _cat != '全部' and _cat in TD_CATS:
+        return [k for k in TD_CARDS_ORDER if td_cat_of(k) == _cat]
+    return list(TD_CARDS_ORDER)
 
 
 def td_draw_synth(T):
@@ -12562,17 +12721,35 @@ def td_draw_synth(T):
     cv.create_rectangle(0, 0, TD_W, TD_H, fill='#101822', outline='')
     td_ensure_prog()
     pk = td_synth_pick_list(T)
+    _cat = T.get('synth_cat', '全部') or '全部'
+    if _cat != '全部' and _cat not in TD_CATS:
+        _cat = '全部'
+        T['synth_cat'] = '全部'
+    _cards = td_synth_cards(T)
+    _pages = max(1, (len(_cards) + 29) // 30)
+    _pg = max(0, min(_pages - 1, int(T.get('synth_page', 0) or 0)))
+    T['synth_page'] = _pg
+    _page_cards = _cards[_pg * 30:_pg * 30 + 30]
+    _adv = bool(int(T.get('synth_mode', 0) or 0))
+    _fd = td_funds_get()
     cv.create_rectangle(0, 0, TD_W, 74, fill='#0b1219', outline='')
     cv.create_text(30, 37, anchor='w', text='碎 片 合 成 · 三合一工坊', fill='#ffe27a', font=('Microsoft YaHei', 24, 'bold'))
     cv.create_rectangle(1030, 19, 1210, 57, fill='#5a2a2a', outline='#a05050')
     cv.create_text(1120, 38, text='返回主页', fill='#ffd6cf', font=('Microsoft YaHei', 11, 'bold'))
-    cv.create_text(620, 98, text='当前碎片总数 %d 张 · 任选 3 张碎片随机合成 1 张新碎片（不消耗经费）' % td_shard_total(), fill='#9fc3f0', font=('Microsoft YaHei', 10, 'bold'))
+    cv.create_text(620, 98, text='当前碎片总数 %d 张 · 经费 %d · 任选 3 张碎片合成 1 张新碎片（普通免费 / 高级 80 经费）' % (td_shard_total(), _fd), fill='#9fc3f0', font=('Microsoft YaHei', 10, 'bold'))
     cv.create_rectangle(18, 116, 770, 708, fill='#16232f', outline='#3a5270', width=2)
     cv.create_rectangle(782, 116, 1202, 708, fill='#16232f', outline='#3a5270', width=2)
-    cv.create_text(32, 136, anchor='w', text='① 持有碎片（点击加入材料槽 · 最多 3 张）', fill='#ffe27a', font=('Microsoft YaHei', 10, 'bold'))
-    cv.create_text(756, 136, anchor='e', text='品质：白 < 绿 < 蓝 < 紫 < 橙', fill='#9fc3f0', font=('Microsoft YaHei', 8, 'bold'))
-    for i, kind in enumerate(TD_CARDS_ORDER):
-        x0, y0 = td_synth_cell(i, 0)
+    td_draw_cat_tabs(cv, _cat, 120, 144, 26, 756)
+    cv.create_text(32, 161, anchor='w', text='① 持有碎片（点击加入材料槽 · 最多 3 张）', fill='#ffe27a', font=('Microsoft YaHei', 10, 'bold'))
+    cv.create_rectangle(616, 148, 648, 174, fill='#243447', outline='#5b6f86')
+    cv.create_text(632, 161, text='◀', fill='#dfe8f2', font=('Microsoft YaHei', 9, 'bold'))
+    cv.create_text(682, 161, text='%d/%d页' % (_pg + 1, _pages), fill='#9fc3f0', font=('Microsoft YaHei', 8, 'bold'))
+    cv.create_rectangle(716, 148, 748, 174, fill='#243447', outline='#5b6f86')
+    cv.create_text(732, 161, text='▶', fill='#dfe8f2', font=('Microsoft YaHei', 9, 'bold'))
+    if not _page_cards:
+        cv.create_text(394, 420, text='该分类暂无碎片', fill='#7f93aa', font=('Microsoft YaHei', 13, 'bold'))
+    for i, kind in enumerate(_page_cards):
+        x0, y0 = td_synth_cell(i)
         D = TD_DEFS[kind]
         r = TD_RARITY.get(kind, 1)
         rc = TD_RARITY_COL[r]
@@ -12581,10 +12758,10 @@ def td_draw_synth(T):
         avail = cnt - sel
         ok = cnt > 0
         bg = rc if ok else '#182632'
-        cv.create_rectangle(x0, y0, x0 + 136, y0 + 82, fill=bg, outline=('#ffe27a' if sel > 0 else ('#ffffff' if ok else '#34495c')), width=(3 if sel > 0 else (2 if ok else 1)))
-        td_draw_card_icon_skinned(cv, kind, x0 + 25, y0 + 41, 0.9, not ok)
-        cv.create_text(x0 + 50, y0 + 15, anchor='w', text=D['name'], fill=('#0b1620' if ok else '#7f93aa'), font=('Microsoft YaHei', 9, 'bold'))
-        cv.create_text(x0 + 50, y0 + 34, anchor='w', text='持有 ×%d' % cnt, fill=('#1d3345' if ok else '#6f8398'), font=('Microsoft YaHei', 8, 'bold'))
+        cv.create_rectangle(x0, y0, x0 + 136, y0 + 78, fill=bg, outline=('#ffe27a' if sel > 0 else ('#ffffff' if ok else '#34495c')), width=(3 if sel > 0 else (2 if ok else 1)))
+        td_draw_card_icon_skinned(cv, kind, x0 + 23, y0 + 40, 0.82, not ok)
+        cv.create_text(x0 + 44, y0 + 14, anchor='w', text=D['name'], fill=('#0b1620' if ok else '#7f93aa'), font=('Microsoft YaHei', 9, 'bold'))
+        cv.create_text(x0 + 44, y0 + 33, anchor='w', text='持有 ×%d' % cnt, fill=('#1d3345' if ok else '#6f8398'), font=('Microsoft YaHei', 8, 'bold'))
         if sel > 0:
             cv.create_text(x0 + 131, y0 + 13, anchor='e', text='已选%d' % sel, fill='#3a2200', font=('Microsoft YaHei', 7, 'bold'))
         if not ok:
@@ -12596,7 +12773,8 @@ def td_draw_synth(T):
         else:
             bt = ('再点选 +1' if sel > 0 else '点选加入材料')
             btc = '#0b4a2b'
-        cv.create_text(x0 + 50, y0 + 64, anchor='w', text=bt, fill=btc, font=('Microsoft YaHei', 8, 'bold'))
+        cv.create_text(x0 + 48, y0 + 54, anchor='w', text=bt, fill=btc, font=('Microsoft YaHei', 8, 'bold'))
+        cv.create_text(x0 + 128, y0 + 66, anchor='e', text=TD_CAT_SHORT.get(td_cat_of(kind), '其他'), fill=('#1d3345' if ok else '#6f8398'), font=('Microsoft YaHei', 7, 'bold'))
     cv.create_text(796, 136, anchor='w', text='② 材料槽（3 张）· 点槽位移除', fill='#ffe27a', font=('Microsoft YaHei', 10, 'bold'))
     cv.create_text(1188, 136, anchor='e', text='已选 %d/3' % len(pk), fill=('#8fe3a0' if len(pk) == 3 else '#9fc3f0'), font=('Microsoft YaHei', 8, 'bold'))
     for si in range(TD_SYNTH_COST):
@@ -12614,43 +12792,54 @@ def td_draw_synth(T):
         else:
             cv.create_rectangle(sx, sy, sx + 124, sy + 92, fill='#142230', outline='#34495c', width=2, dash=(5, 3))
             cv.create_text(sx + 62, sy + 46, text='空槽 %d' % (si + 1), fill='#5b7188', font=('Microsoft YaHei', 11, 'bold'))
-    cv.create_text(796, 272, anchor='w', text='③ 本次合成概率（由 3 张材料的品质决定）', fill='#ffe27a', font=('Microsoft YaHei', 10, 'bold'))
+    for _mi, (_ml, _bx0, _bx1) in enumerate((('普通合成 · 免费', 794, 986), ('高级合成 · 80经费', 990, 1186))):
+        _on = (_mi == 1) == _adv
+        cv.create_rectangle(_bx0, 252, _bx1, 280, fill=('#4a3a1c' if _on else '#16283a'), outline=('#ffe27a' if _on else '#3a5270'), width=(2 if _on else 1))
+        cv.create_text((_bx0 + _bx1) / 2.0, 266, text=_ml, fill=('#fff2b8' if _on else '#9fc3f0'), font=('Microsoft YaHei', 10, 'bold'))
+    cv.create_text(796, 294, anchor='w', text='③ 本次合成概率（%s模式 · 由材料品质决定）' % ('高级' if _adv else '普通'), fill='#ffe27a', font=('Microsoft YaHei', 10, 'bold'))
     full = len(pk) == TD_SYNTH_COST
     if full:
-        probs = td_synth_probs(pk)
+        probs = td_synth_probs(pk, adv=_adv)
         for ri in range(5):
             r = ri + 1
             rc = TD_RARITY_COL[r]
-            yy = 304 + ri * 30
+            yy = 322 + ri * 27
             p = probs[ri]
-            cv.create_text(808, yy, anchor='w', text=TD_RARITY_NAMES[r], fill=rc, font=('Microsoft YaHei', 11, 'bold'))
-            cv.create_rectangle(844, yy - 9, 1070, yy + 9, fill='#0d1620', outline='#2c3d50')
+            cv.create_text(808, yy, anchor='w', text=TD_RARITY_NAMES[r], fill=rc, font=('Microsoft YaHei', 10, 'bold'))
+            cv.create_rectangle(844, yy - 8, 1070, yy + 8, fill='#0d1620', outline='#2c3d50')
             if p > 0.0001:
-                cv.create_rectangle(846, yy - 7, 846 + max(2, int(222 * p)), yy + 7, fill=rc, outline='')
+                cv.create_rectangle(846, yy - 6, 846 + max(2, int(222 * p)), yy + 6, fill=rc, outline='')
             cv.create_text(1080, yy, anchor='w', text='%d%%' % int(round(p * 100.0)), fill='#eaf4ff', font=('Microsoft YaHei', 10, 'bold'))
-        cv.create_text(796, 458, anchor='w', text='高品质（紫/橙）合计概率：%d%%' % int(round((probs[3] + probs[4]) * 100.0)), fill='#ffd35a', font=('Microsoft YaHei', 9, 'bold'))
+        cv.create_text(796, 462, anchor='w', text='高品质（紫/橙）合计概率：%d%%' % int(round((probs[3] + probs[4]) * 100.0)), fill='#ffd35a', font=('Microsoft YaHei', 9, 'bold'))
     else:
-        cv.create_rectangle(794, 288, 1190, 438, fill='#142230', outline='#2c3d50', width=1, dash=(5, 3))
-        cv.create_text(992, 328, text='选满 3 张材料后显示本次概率', fill='#cfe4ff', font=('Microsoft YaHei', 12, 'bold'))
-        cv.create_text(992, 362, text='材料品质越高，产出紫/橙碎片的概率越高', fill='#8fd0a0', font=('Microsoft YaHei', 9, 'bold'))
-        cv.create_text(992, 398, text='例：全白材料 0% 出紫/橙 · 全橙材料 85% 出紫/橙', fill='#9fc3f0', font=('Microsoft YaHei', 8))
-        cv.create_text(796, 458, anchor='w', text='结果随机：先按品质概率抽稀有度，再随机对应设施', fill='#7f93aa', font=('Microsoft YaHei', 8))
+        cv.create_rectangle(794, 304, 1190, 448, fill='#142230', outline='#2c3d50', width=1, dash=(5, 3))
+        cv.create_text(992, 336, text='选满 3 张材料后显示本次概率', fill='#cfe4ff', font=('Microsoft YaHei', 12, 'bold'))
+        cv.create_text(992, 368, text='普通：材料品质越高，紫/橙碎片概率越高', fill='#8fd0a0', font=('Microsoft YaHei', 9, 'bold'))
+        cv.create_text(992, 398, text='高级：额外消耗 80 经费，紫/橙概率大幅提升', fill='#ffd35a', font=('Microsoft YaHei', 9, 'bold'))
+        cv.create_text(992, 426, text='例：全白普通 0% 紫橙 · 全白高级约 24% 紫橙', fill='#9fc3f0', font=('Microsoft YaHei', 8))
+        cv.create_text(796, 462, anchor='w', text='结果随机：先按品质概率抽稀有度，再随机对应设施', fill='#7f93aa', font=('Microsoft YaHei', 8))
+    cv.create_text(796, 478, anchor='w', text='白<绿<蓝<紫<橙；高级模式提升高品质概率但需消耗经费', fill='#9fc3f0', font=('Microsoft YaHei', 8))
+    _can = full and ((not _adv) or _fd >= TD_SYNTH_ADV_COST)
     if full:
-        cv.create_text(796, 476, anchor='w', text='随机结果：按品质概率抽稀有度，再在对应品质设施中随机 1 种', fill='#9fc3f0', font=('Microsoft YaHei', 8))
-    cv.create_rectangle(800, 498, 1184, 566, fill=('#2f7a5a' if full else '#243447'), outline=('#8fe3a0' if full else '#4a5f76'), width=2)
-    cv.create_text(992, 532, text=('随 机 合 成（消耗 3 张）' if full else '还需 %d 张材料' % (TD_SYNTH_COST - len(pk))), fill=('#eafff6' if full else '#8a97a6'), font=('Microsoft YaHei', 14, 'bold'))
-    cv.create_rectangle(916, 580, 1068, 618, fill='#243447', outline='#5b6f86', width=1)
-    cv.create_text(992, 599, text='清空材料', fill=('#dfe8f2' if pk else '#6f8298'), font=('Microsoft YaHei', 10, 'bold'))
-    cv.create_text(992, 644, text='左侧卡片可重复点选同种碎片 · 不消耗经费', fill='#9fc3f0', font=('Microsoft YaHei', 8))
+        _btntxt = ('高 级 合 成（3 张 + 80 经费）' if _adv else '随 机 合 成（消耗 3 张）')
+        if _adv and _fd < TD_SYNTH_ADV_COST:
+            _btntxt = '高级合成经费不足（需 %d 经费）' % TD_SYNTH_ADV_COST
+    else:
+        _btntxt = '还需 %d 张材料' % (TD_SYNTH_COST - len(pk))
+    cv.create_rectangle(800, 490, 1184, 556, fill=('#2f7a5a' if _can else '#243447'), outline=('#8fe3a0' if _can else '#4a5f76'), width=2)
+    cv.create_text(992, 523, text=_btntxt, fill=('#eafff6' if _can else '#8a97a6'), font=('Microsoft YaHei', 12, 'bold'))
+    cv.create_rectangle(916, 570, 1068, 604, fill='#243447', outline='#5b6f86', width=1)
+    cv.create_text(992, 587, text='清空材料', fill=('#dfe8f2' if pk else '#6f8298'), font=('Microsoft YaHei', 10, 'bold'))
+    cv.create_text(992, 626, text='左侧卡片可重复点选 · 滚轮或 ◀▶ 翻页 · 点击分类筛选', fill='#9fc3f0', font=('Microsoft YaHei', 8))
     if T.get('synth_last') in TD_CARDS:
         lk = T['synth_last']
-        cv.create_text(992, 674, text='上次获得：%s·%s' % (TD_RARITY_NAMES[TD_RARITY[lk]], TD_SHARD_SHORT[lk]), fill=TD_RARITY_COL[TD_RARITY[lk]], font=('Microsoft YaHei', 9, 'bold'))
+        cv.create_text(992, 652, text='上次获得：%s·%s' % (TD_RARITY_NAMES[TD_RARITY[lk]], TD_SHARD_SHORT[lk]), fill=TD_RARITY_COL[TD_RARITY[lk]], font=('Microsoft YaHei', 9, 'bold'))
     cv.create_rectangle(0, 708, TD_W, TD_H, fill='#101822', outline='')
     _msg = T.get('synth_msg')
     if _msg:
         _txt, _col = _msg if isinstance(_msg, tuple) else (_msg, '#8fe3a0')
         cv.create_text(620, 728, text=_txt, fill=_col, font=('Microsoft YaHei', 11, 'bold'))
-    cv.create_text(620, 754, text='规则：任选 3 张碎片随机合成 1 张新碎片（可重复选同种）· 材料品质越高，高品质结果概率越高', fill='#8fd0a0', font=('Microsoft YaHei', 8))
+    cv.create_text(620, 754, text='规则：任选 3 张碎片随机合成 1 张新碎片（可重复选同种）· 普通免费；高级消耗 80 经费，紫/橙概率显著提高', fill='#8fd0a0', font=('Microsoft YaHei', 8))
 
 
 def td_draw_home(T):
@@ -12971,16 +13160,20 @@ def td_scroll_info(T):
     if scr == 'shop':
         return ('shop_scroll', td_shop_maxscroll(), 116, 704, 'shop')
     if scr == 'deck':
-        _av = td_deck_available()
+        _av = td_deck_filtered(T)
         rows = (len(_av) + TD_DECK_COLS - 1) // TD_DECK_COLS
         return ('deck_scroll', max(0, rows * TD_DECK_RH - 416), 176, 592, 'deck')
+    if scr == 'synth':
+        _n = len(td_synth_cards(T))
+        _pages = max(1, (_n + 29) // 30)
+        return ('synth_page', _pages - 1, 0, 1, 'synth')
     if scr == 'codex':
         if T.get('codex_tab', 0) == 1:
             rows = (len(TD_ENEMY_ORDER) + 3) // 4
-            return ('enemy_scroll', max(0, rows * 334 - 640), 86, 714, 'codex')
+            return ('enemy_scroll', max(0, rows * 334 - 640), 86, 710, 'codex')
         if not T.get('codex_sel'):
-            rows = (len(TD_CARDS) + 3) // 4
-            return ('codex_scroll', max(0, rows * 318 - 640), 86, 714, 'codex')
+            rows = (len(td_codex_cards(T)) + 3) // 4
+            return ('codex_scroll', max(0, rows * 318 - 624), 86, 710, 'codex')
     return None
 
 
@@ -13001,7 +13194,10 @@ def td_scroll_by(T, dy):
     if not info:
         return
     key, mx = info[0], info[1]
-    T[key] = max(0, min(mx, int(T.get(key, 0) or 0) + int(dy)))
+    if key == 'synth_page':
+        T[key] = max(0, min(mx, int(T.get(key, 0) or 0) + (-1 if dy < 0 else 1)))
+    else:
+        T[key] = max(0, min(mx, int(T.get(key, 0) or 0) + int(dy)))
     td_scroll_redraw(T)
 
 
@@ -13045,16 +13241,40 @@ def td_demo_init(T):
     T['demos'] = {k: {'t': random.random() * 2.0, 'cd': 0.25, 'ult_cd': 1.2, 'flash': 0.0, 'ehit': 0.0, 'shotn': 0, 'projs': [], 'fx': [], 'men': [], 'bhp': 0.8, 'ehp': [100.0, 100.0, 100.0]} for k in TD_CARDS}
 
 
+def td_codex_cards(T):
+    _cat = T.get('codex_cat', '全部')
+    if _cat and _cat != '全部' and _cat in TD_CATS:
+        return [k for k in TD_CARDS_ORDER if td_cat_of(k) == _cat]
+    return list(TD_CARDS_ORDER)
+
+
+def td_codex_visible(T):
+    if T.get('codex_sel'):
+        return [T['codex_sel']] if T['codex_sel'] in TD_DEFS else []
+    cards = td_codex_cards(T)
+    sc = int(T.get('codex_scroll', 0) or 0)
+    out = []
+    for i, k in enumerate(cards):
+        cy = 92 + (i // 4) * 318 - sc
+        if cy + 300 >= 86 and cy <= 712:
+            out.append(k)
+    return out
+
+
 def td_demo_step(T, dt):
     if not isinstance(T.get('demos'), dict) or set(T['demos'].keys()) != set(TD_CARDS):
         td_demo_init(T)
-    for kind in TD_CARDS:
-        dm = T['demos'][kind]
+    _vis = td_codex_visible(T)
+    for _rk in _vis:
+        if _rk not in T['demos']:
+            T['demos'][_rk] = {'t': random.random() * 2.0, 'cd': 0.25, 'ult_cd': 1.2, 'flash': 0.0, 'ehit': 0.0, 'shotn': 0, 'projs': [], 'fx': [], 'men': [], 'bhp': 0.8, 'ehp': [100.0, 100.0, 100.0]}
+        kind = td_arch(_rk)
+        dm = T['demos'][_rk]
         tx, ty = 30, 56
         ex, ey = 136, 58
-        _pv = T.get('demo_preview', {}).get(kind)
-        st = int(_pv) if _pv is not None else td_level(kind)
-        D = TD_DEFS[kind]
+        _pv = T.get('demo_preview', {}).get(_rk)
+        st = int(_pv) if _pv is not None else td_level(_rk)
+        D = TD_DEFS[_rk]
         sm = td_star_mul(max(1, st))
         dm['t'] += dt
         dm['flash'] = max(0.0, dm['flash'] - dt)
@@ -13149,11 +13369,11 @@ def td_demo_step(T, dt):
             if dm['cd'] <= 0:
                 dm['cd'] = 1.0
                 dm['flash'] = 0.14
-                _pb = td_prod_base_amount(kind, st)
+                _pb = td_prod_base_amount(_rk, st)
                 ftext(tx + 8, ty - 32, '+%d军费' % _pb, '#ffd35a', 0.85)
             if st >= 5 and kind in TD_PROD_SPECIAL and dm['ult_cd'] <= 0:
                 dm['ult_cd'] = 2.9
-                _pbn = td_prod_base_amount(kind, st)
+                _pbn = td_prod_base_amount(_rk, st)
                 _spd = TD_PROD_SPECIAL[kind]
                 ftext(84, 18, _spd[0] + '！', '#ffe27a', 0.95)
                 ftext(tx + 8, ty - 46, '+%d军费' % int(_pbn * _spd[2]), '#ffd35a', 0.95)
@@ -13162,7 +13382,7 @@ def td_demo_step(T, dt):
                 ftext(80, 18, '军工联合体·光环+10%', '#ffe27a', 0.95)
             elif st == 4 and dm['ult_cd'] <= 0:
                 dm['ult_cd'] = 2.9
-                _pbn = td_prod_base_amount(kind, st)
+                _pbn = td_prod_base_amount(_rk, st)
                 ftext(84, 18, '紧急补给！', '#ffe27a', 0.95)
                 ftext(tx + 8, ty - 46, '+%d军费' % int(_pbn * 8), '#ffd35a', 0.95)
         elif kind == 'mg':
@@ -13474,6 +13694,9 @@ def td_demo_step(T, dt):
 
 
 def td_draw_demo(cv, kind, dm, bx, by, sc=1.0, star=None):
+    _rk = kind
+    kind = td_arch(_rk)
+
     def X(v):
         return bx + v * sc
 
@@ -13483,7 +13706,7 @@ def td_draw_demo(cv, kind, dm, bx, by, sc=1.0, star=None):
     def F(n):
         return ('Microsoft YaHei', max(6, int(round(n * (0.75 + 0.25 * sc)))), 'bold' if n >= 8 else 'normal')
 
-    st = td_level(kind) if star is None else int(star)
+    st = td_level(_rk) if star is None else int(star)
     ehps = dm.get('ehp')
     if not isinstance(ehps, list) or len(ehps) < 3:
         ehps = [100.0, 100.0, 100.0]
@@ -13494,8 +13717,8 @@ def td_draw_demo(cv, kind, dm, bx, by, sc=1.0, star=None):
     tx, ty = 30, 56
     ex, ey = 136, 58
     fl = dm['flash'] > 0
-    _wi_demo = td_skin_worn_idx(kind)
-    td_draw_skin_def(cv, kind, X(tx), Y(ty), fl, (_wi_demo if _wi_demo >= 0 else None), (1.0 if sc < 1.5 else (1.45 if _wi_demo >= 0 else 1.7)))
+    _wi_demo = td_skin_worn_idx(_rk)
+    td_draw_skin_def(cv, _rk, X(tx), Y(ty), fl, (_wi_demo if _wi_demo >= 0 else None), (1.0 if sc < 1.5 else (1.45 if _wi_demo >= 0 else 1.7)))
     if kind == 'barracks':
         for mi in range(max(0, len(dm['men']) - 1)):
             td_draw_soldier(cv, X(54 + (mi % 2) * 20), Y(50 + (mi // 2) * 18), 'rifle', 'P', 1.0 * sc, 1, False)
@@ -13654,6 +13877,137 @@ TD_SKILL_FULL = {
 }
 
 
+TD_CATS = ['机枪火力', '炮击重炮', '爆破导弹', '精准狙击', '控制电磁', '兵营哨所', '防御工事', '医疗护盾', '雷达支援', '军费产出', '一次性设施', '火焰喷射']
+TD_CAT_SHORT = {'全部': '全部', '机枪火力': '机枪', '炮击重炮': '炮击', '爆破导弹': '爆破', '精准狙击': '狙击', '控制电磁': '控制', '兵营哨所': '兵营', '防御工事': '防御', '医疗护盾': '医疗', '雷达支援': '支援', '军费产出': '经济', '一次性设施': '一次性', '火焰喷射': '火焰'}
+TD_CAT_COL = {'机枪火力': '#8fd0ff', '炮击重炮': '#ffb066', '爆破导弹': '#ff8a5a', '精准狙击': '#ffd35a', '控制电磁': '#c9b0ff', '兵营哨所': '#8fe37a', '防御工事': '#b9c9d8', '医疗护盾': '#8fe3b4', '雷达支援': '#7fe8d0', '军费产出': '#ffd35a', '一次性设施': '#ffcf4a', '火焰喷射': '#ff7a3c'}
+TD_CAT = {}
+TD_ARCH = {}
+TD_ORIG_CARDS = list(TD_CARDS)
+TD_ORIG_SET = set(TD_ORIG_CARDS)
+TD_NEW_CARDS = []
+
+
+def td_arch(kind):
+    return TD_ARCH.get(kind, kind)
+
+
+def td_cat_of(kind):
+    return TD_CAT.get(kind, '其他')
+
+
+def td_rand_card_kind(rarity=None):
+    if rarity is None:
+        pool = list(TD_CARDS)
+    else:
+        pool = [k for k in TD_CARDS if TD_RARITY.get(k, 1) == int(rarity)]
+        if not pool:
+            pool = list(TD_CARDS)
+    w = [5.0 if k in TD_ORIG_SET else 1.0 for k in pool]
+    x = random.random() * sum(w)
+    acc = 0.0
+    for k, wi in zip(pool, w):
+        acc += wi
+        if x < acc:
+            return k
+    return pool[-1]
+
+
+_CAT_ARCHES = {
+    '机枪火力': ('mg', 'minigun'), '炮击重炮': ('mortar', 'cannon', 'artillery'),
+    '爆破导弹': ('missile', 'minefield', 'drone'), '精准狙击': ('sniper', 'laser'),
+    '控制电磁': ('icetower', 'tesla'), '兵营哨所': ('barracks', 'watch'),
+    '防御工事': ('wall', 'bunker'), '医疗护盾': ('hospital',), '雷达支援': ('signal',),
+    '军费产出': ('depot', 'oilfield', 'factory', 'exchange', 'armory', 'treasury'),
+    '一次性设施': ('trap', 'onegun'), '火焰喷射': ('flamer',),
+}
+_CAT_SUFFIX = {'mg': '机枪', 'minigun': '加特林', 'mortar': '迫击炮', 'cannon': '榴弹炮', 'artillery': '火箭炮', 'missile': '导弹井', 'minefield': '地雷阵', 'drone': '无人机', 'sniper': '狙击哨', 'laser': '激光塔', 'icetower': '寒冰塔', 'tesla': '电磁塔', 'barracks': '兵营', 'watch': '瞭望塔', 'wall': '沙袋', 'bunker': '碉堡', 'hospital': '医院', 'signal': '雷达', 'depot': '补给站', 'oilfield': '油田', 'factory': '军工厂', 'exchange': '交易所', 'armory': '兵工厂', 'treasury': '军费站', 'trap': '陷阱', 'onegun': '炮楼', 'flamer': '喷火堡'}
+_R_PREFIX = {1: ('民兵', '简易', '试验', '铁皮', '木制'), 2: ('制式', '强化', '战地', '联合', '坚固'), 3: ('精准', '寒铁', '烈焰', '风暴', '战术'), 4: ('雷霆', '苍穹', '暗影', '曙光', '荣耀'), 5: ('极光', '星火', '紫电', '龙鳞', '传说')}
+
+
+def _td_install_extra_facilities():
+    global TD_CARDS_ORDER, TD_PRODUCERS
+    _oc = {'mg': '机枪火力', 'minigun': '机枪火力', 'mortar': '炮击重炮', 'cannon': '炮击重炮', 'artillery': '炮击重炮',
+           'missile': '爆破导弹', 'minefield': '爆破导弹', 'drone': '爆破导弹', 'sniper': '精准狙击', 'laser': '精准狙击',
+           'icetower': '控制电磁', 'tesla': '控制电磁', 'barracks': '兵营哨所', 'watch': '兵营哨所', 'wall': '防御工事', 'bunker': '防御工事',
+           'hospital': '医疗护盾', 'signal': '雷达支援', 'depot': '军费产出', 'oilfield': '军费产出', 'factory': '军费产出',
+           'exchange': '军费产出', 'armory': '军费产出', 'treasury': '军费产出', 'trap': '一次性设施', 'onegun': '一次性设施', 'flamer': '火焰喷射'}
+    for _k, _c in _oc.items():
+        TD_CAT[_k] = _c
+        TD_DEFS[_k]['cat'] = _c
+    _scol = ['#ffd35a', '#ff8a4c', '#5fe8ff', '#c9a2ff', '#8fe37a', '#ff6a6a']
+    _ci = 0
+    for _cat in TD_CATS:
+        _archs = _CAT_ARCHES[_cat]
+        for _i in range(25):
+            _r = _i // 5 + 1
+            _pref = _R_PREFIX[_r][_i % 5]
+            _arch = _archs[_i % len(_archs)]
+            _key = 'x%02d%02d' % (_ci, _i)
+            _name = _pref + _CAT_SUFFIX[_arch]
+            B = TD_DEFS[_arch]
+            _vr = 0.92 + 0.04 * (_i % 5)
+            _fm = (0.90 + 0.18 * (_r - 1)) * _vr
+            _cost = max(30, int(round(B['cost'] * (0.85 + 0.20 * (_r - 1)) * _vr / 5.0) * 5))
+            _nd = {'name': _name, 'cost': _cost, 'hp': max(40.0, round(B['hp'] * _fm, 1)),
+                   'dmg': round(B['dmg'] * _fm, 2) if B['dmg'] > 0 else 0.0,
+                   'cd': B['cd'], 'range': B['range'],
+                   'splash': round(B['splash'] * (0.94 + 0.04 * (_i % 5)), 1) if B['splash'] > 0 else B['splash'],
+                   'desc': B['desc'], 'map': _name, 'cat': _cat, 'arch': _arch, 'fac_mul': round(_fm, 3)}
+            if 'prod' in B:
+                _p = dict(B['prod'])
+                _p['gold'] = round(float(_p.get('gold', 0.0)) * _fm, 1)
+                _nd['prod'] = _p
+            TD_DEFS[_key] = _nd
+            TD_CARDS.append(_key)
+            TD_NEW_CARDS.append(_key)
+            TD_RARITY[_key] = _r
+            TD_ARCH[_key] = _arch
+            TD_CAT[_key] = _cat
+            TD_CARD_CD[_key] = TD_CARD_CD.get(_arch, 3.0)
+            TD_SHARDS[_key] = _name + '碎片'
+            TD_SHARD_SHORT[_key] = _name
+            TD_SHARD_COL[_key] = TD_CAT_COL.get(_cat, TD_SHARD_COL.get(_arch, '#c9a25a'))
+            TD_DTYPE[_key] = TD_DTYPE.get(_arch, 'rifle')
+            TD_SKIN_TP[_key] = TD_SKIN_TP.get(_arch, 'rifle')
+            TD_SKILL_FULL[_key] = TD_SKILL_FULL[_arch]
+            TD_ULT_NAME[_key] = TD_ULT_NAME.get(_arch, '终极技能')
+            TD_ULT_DESC[_key] = TD_ULT_DESC.get(_arch, TD_ULT_DESC['mg'])
+            if _arch in TD_PROD_SPECIAL:
+                TD_PROD_SPECIAL[_key] = TD_PROD_SPECIAL[_arch]
+            _sc1 = _scol[(_ci + _i) % len(_scol)]
+            _sc2 = _scol[(_ci + _i + 2) % len(_scol)]
+            _sc3 = _scol[(_ci + _i + 4) % len(_scol)]
+            _sk1 = {'name': _name + '·改', 'price': 120, 'col': _sc1, 'desc': '大招强化：终极技能持续与威力+30%', 'eff': {'ult_dmg': 1.3, 'ult_dur': 1.5}}
+            if _arch in TD_PRODUCERS:
+                _sk2 = {'name': _name + '·速产', 'price': 150, 'col': _sc2, 'desc': '产出强化：军费产出+25%、间隔-15%', 'eff': {'prod': 0.25, 'pspd': 0.15}}
+                _sk3 = {'name': _name + '·丰产', 'price': 180, 'col': _sc3, 'desc': '收益强化：军费产出+15%、大招+20%', 'eff': {'prod': 0.15, 'ult_dmg': 1.2}}
+            elif _arch == 'wall':
+                _sk2 = {'name': _name + '·玄铁', 'price': 150, 'col': _sc2, 'desc': '耐久强化：工事耐久+35%', 'eff': {'hp': 0.35}}
+                _sk3 = {'name': _name + '·荆棘', 'price': 180, 'col': _sc3, 'desc': '反伤强化：反伤+50%、耐久+15%', 'eff': {'refl': 0.5, 'hp': 0.15}}
+            elif _arch == 'barracks':
+                _sk2 = {'name': _name + '·固守', 'price': 150, 'col': _sc2, 'desc': '耐久强化：兵营耐久+30%', 'eff': {'hp': 0.30}}
+                _sk3 = {'name': _name + '·精兵', 'price': 180, 'col': _sc3, 'desc': '普攻强化：驻守步兵伤害+25%', 'eff': {'dmg': 0.25}}
+            elif _arch in ('watch', 'signal'):
+                _sk2 = {'name': _name + '·金鹰', 'price': 150, 'col': _sc2, 'desc': '光环强化：相邻光环+10%', 'eff': {'aura': 0.10}}
+                _sk3 = {'name': _name + '·铁壁', 'price': 180, 'col': _sc3, 'desc': '耐久强化：设施耐久+35%', 'eff': {'hp': 0.35}}
+            elif _arch == 'hospital':
+                _sk2 = {'name': _name + '·坚固', 'price': 150, 'col': _sc2, 'desc': '耐久强化：医院耐久+30%', 'eff': {'hp': 0.30}}
+                _sk3 = {'name': _name + '·急救', 'price': 180, 'col': _sc3, 'desc': '治疗强化：修理效率+30%', 'eff': {'aura': 0.30}}
+            elif _arch in ('trap', 'onegun'):
+                _sk2 = {'name': _name + '·烈焰', 'price': 150, 'col': _sc2, 'desc': '爆炸强化：伤害+25%、范围+15%', 'eff': {'dmg': 0.25, 'range': 0.15}}
+                _sk3 = {'name': _name + '·寒霜', 'price': 180, 'col': _sc3, 'desc': '控制强化：爆炸减速/冰冻强化', 'eff': {'slow': 1.5}}
+            else:
+                _sk2 = {'name': _name + '·夜枭', 'price': 150, 'col': _sc2, 'desc': '普攻强化：伤害+25%、射速+15%', 'eff': {'dmg': 0.25, 'spd': 0.15}}
+                _sk3 = {'name': _name + '·远火', 'price': 180, 'col': _sc3, 'desc': '普攻强化：射程+15%、伤害+15%', 'eff': {'dmg': 0.15, 'range': 0.15}}
+            TD_SKINS[_key] = [_sk1, _sk2, _sk3]
+        _ci += 1
+    TD_CARDS_ORDER = sorted(TD_CARDS, key=lambda _k: (TD_RARITY.get(_k, 1), TD_DEFS[_k]['cost'], TD_CARDS.index(_k)))
+    TD_PRODUCERS = tuple(k for k in TD_CARDS if 'prod' in TD_DEFS[k])
+
+
+_td_install_extra_facilities()
+
+
 def td_skill_full(kind, star):
     return TD_SKILL_FULL[kind][max(1, min(5, int(star))) - 1]
 
@@ -13696,14 +14050,14 @@ def td_draw_codex_detail(T):
         cv.create_text(276, 447, text='大招效果：' + TD_ULT_DESC[kind], fill='#ffe27a', font=('Microsoft YaHei', 9, 'bold'))
     elif _pv == 5:
         cv.create_text(276, 447, text='★5 技能：' + TD_SKILL_FULL[kind][4], fill='#ffe27a', font=('Microsoft YaHei', 9, 'bold'))
-    cv.create_text(70, 468, anchor='w', text='造价：%d 军费   ·   专属碎片：%s' % (D['cost'], TD_SHARDS[kind]), fill='#f4c64e', font=('Microsoft YaHei', 12, 'bold'))
+    cv.create_text(70, 468, anchor='w', text='分类：%s   ·   造价：%d 军费   ·   专属碎片：%s' % (td_cat_of(kind), D['cost'], TD_SHARDS[kind]), fill='#f4c64e', font=('Microsoft YaHei', 11, 'bold'))
     if kind in TD_PRODUCERS:
         _ppv = td_prod_base_amount(kind, _pv)
         _pivv = float((D.get('prod') or {}).get('cd', 2.0))
         cv.create_text(70, 494, anchor='w', text='★%d 属性  耐久：%d   ·   基础产出：%d 军费 / %.1fs' % (_pv, int(D['hp'] * sm), _ppv, _pivv), fill='#cfe4ff', font=('Microsoft YaHei', 11))
     else:
         cv.create_text(70, 494, anchor='w', text='★%d 属性  耐久：%d   ·   伤害：%s   ·   冷却：%s' % (_pv, int(D['hp'] * sm), ('%.1f' % (D['dmg'] * sm)) if D['dmg'] > 0 else '无', ('%.2fs' % D['cd']) if D['dmg'] > 0 else '—'), fill='#cfe4ff', font=('Microsoft YaHei', 11))
-    cv.create_text(70, 520, anchor='w', text='射程：%s   ·   卡牌冷却：%.1fs   ·   每阶属性 +22%%' % ('全图' if kind in ('missile', 'sniper', 'artillery', 'drone') else (str(D['range']) if D['range'] else '—'), TD_CARD_CD.get(kind, 3.0)), fill='#9fc3f0', font=('Microsoft YaHei', 11))
+    cv.create_text(70, 520, anchor='w', text='射程：%s   ·   卡牌冷却：%.1fs   ·   每阶属性 +22%%' % ('全图' if td_arch(kind) in ('missile', 'sniper', 'artillery', 'drone') else (str(D['range']) if D['range'] else '—'), TD_CARD_CD.get(kind, 3.0)), fill='#9fc3f0', font=('Microsoft YaHei', 11))
     cv.create_text(70, 548, anchor='w', text=D['desc'], fill='#d8e6f2', font=('Microsoft YaHei', 14, 'bold'))
     cv.create_text(70, 576, anchor='w', text='持有 %s ×%d' % (TD_SHARDS[kind], td_shard_get(kind)), fill=TD_SHARD_COL.get(kind, '#c9a25a'), font=('Microsoft YaHei', 12, 'bold'))
     cv.create_text(70, 604, anchor='w', text='战斗卡牌置顶并带冷却；升阶仅在图鉴进行，永久生效。', fill='#7f93aa', font=('Microsoft YaHei', 10))
@@ -13766,14 +14120,16 @@ def td_draw_codex(T):
     if T.get('codex_tab', 0) == 0:
         if not isinstance(T.get('demos'), dict):
             td_demo_init(T)
-        _rows = (len(TD_CARDS_ORDER) + 3) // 4
-        _ms = max(0, _rows * 318 - 640)
+        _cards = td_codex_cards(T)
+        _cat = T.get('codex_cat', '全部') or '全部'
+        _rows = (len(_cards) + 3) // 4
+        _ms = max(0, _rows * 318 - 624)
         _sc = max(0, min(_ms, int(T.get('codex_scroll', 0) or 0)))
         T['codex_scroll'] = _sc
-        for i, kind in enumerate(TD_CARDS_ORDER):
+        for i, kind in enumerate(_cards):
             cx = 24 + (i % 4) * 302
             cy = 92 + (i // 4) * 318 - _sc
-            if cy + 300 < 86 or cy > 714:
+            if cy + 300 < 86 or cy > 710:
                 continue
             D = TD_DEFS[kind]
             _rc = TD_RARITY_COL[TD_RARITY[kind]]
@@ -13786,7 +14142,7 @@ def td_draw_codex(T):
             cv.create_text(cx + 274, cy + 17, anchor='e', text=('★%d 阶' % _lv) if _lv >= 1 else '未解锁', fill=('#1d3345' if _lv >= 1 else '#7a1f1f'), font=('Microsoft YaHei', 10, 'bold'))
             td_draw_demo(cv, kind, T['demos'].get(kind) or td_demo_init(T) or T['demos'][kind], cx + 58, cy + 48)
             sm = td_star_mul(max(1, _lv))
-            cv.create_text(cx + 16, cy + 168, anchor='w', text='造价：%d 军费  ·  专属：%s' % (D['cost'], TD_SHARDS[kind]), fill='#3a2a00', font=('Microsoft YaHei', 9, 'bold'))
+            cv.create_text(cx + 16, cy + 168, anchor='w', text='%s类 · 造价 %d · %s' % (TD_CAT_SHORT.get(td_cat_of(kind), '其他'), D['cost'], TD_SHARDS[kind]), fill='#3a2a00', font=('Microsoft YaHei', 8, 'bold'))
             cv.create_text(cx + 16, cy + 188, anchor='w', text='耐久：%d  ·  伤害：%s  ·  冷却：%s' % (int(D['hp'] * sm), ('%.1f' % (D['dmg'] * sm)) if D['dmg'] > 0 else '无', ('%.2fs' % D['cd']) if D['dmg'] > 0 else '—'), fill='#142634', font=('Microsoft YaHei', 8))
             cv.create_text(cx + 16, cy + 210, anchor='w', text=D['desc'], fill='#0b1620', font=('Microsoft YaHei', 10, 'bold'))
             cv.create_text(cx + 16, cy + 234, anchor='w', text=td_skill_short(kind, max(1, _lv)), fill=('#0d3a28' if _lv >= 1 else '#7a1f1f'), font=('Microsoft YaHei', 8, 'bold'))
@@ -13804,12 +14160,13 @@ def td_draw_codex(T):
                 cv.create_text(cx + 213, cy + 277, text='已满阶 ★5', fill='#ffe9a0', font=('Microsoft YaHei', 9, 'bold'))
             cv.create_text(cx + 16, cy + 270, anchor='w', text='持有 %s ×%d' % (TD_SHARD_SHORT[kind], _have), fill='#2a1f00', font=('Microsoft YaHei', 9, 'bold'))
             cv.create_text(cx + 16, cy + 286, anchor='w', text='每阶属性 +22%', fill='#22343f', font=('Microsoft YaHei', 7))
-        cv.create_rectangle(0, 714, TD_W, TD_H, fill='#101822', outline='')
-        cv.create_text(620, 735, text='上下滑动 · 共 %d 种设施 · 强度 白<绿<蓝<紫<橙 · 点击卡片查看升阶详情与演示' % len(TD_CARDS), fill='#9fc3f0', font=('Microsoft YaHei', 10, 'bold'))
+        cv.create_rectangle(0, 710, TD_W, TD_H, fill='#101822', outline='')
+        td_draw_cat_tabs(cv, _cat, 716, 744, 24, 1196)
+        cv.create_text(620, 764, text='上下滑动 · 当前分类 %s：%d 种（共 %d 种设施）· 强度 白<绿<蓝<紫<橙 · 点击卡片查看升阶详情与演示' % (_cat, len(_cards), len(TD_CARDS)), fill='#9fc3f0', font=('Microsoft YaHei', 8, 'bold'))
         _msg = T.get('codex_msg')
         if _msg:
-            cv.create_text(620, 760, text=_msg[0], fill=_msg[1], font=('Microsoft YaHei', 11, 'bold'))
-        td_draw_scrollbar(cv, _ms, _sc, 86, 714)
+            cv.create_text(620, 778, text=_msg[0], fill=_msg[1], font=('Microsoft YaHei', 9, 'bold'))
+        td_draw_scrollbar(cv, _ms, _sc, 86, 710)
     else:
         evs = list(TD_ENEMY_ORDER)
         _rows = (len(evs) + 3) // 4
@@ -13820,7 +14177,7 @@ def td_draw_codex(T):
             E = TD_ENEMIES[et]
             cx = 24 + (i % 4) * 302
             cy = 92 + (i // 4) * 334 - _sc
-            if cy + 310 < 86 or cy > 714:
+            if cy + 310 < 86 or cy > 710:
                 continue
             _spc = E.get('special') is not None
             cv.create_rectangle(cx, cy, cx + 286, cy + 310, fill='#16232f', outline=('#c9a2ff' if _spc else '#3a5270'), width=(3 if _spc else 2))
@@ -13859,7 +14216,7 @@ def td_draw_codex(T):
             cv.create_text(cx + 14, cy + 220, anchor='nw', text=TD_ENEMY_DESC.get(et, ''), fill='#bfe4ff', font=('Microsoft YaHei', 8), width=256, justify='left')
         cv.create_rectangle(0, 714, TD_W, TD_H, fill='#101822', outline='')
         cv.create_text(620, 735, text='上下滑动浏览 · 共 %d 种敌军（含 10 种时空特殊敌军）· 射击/治疗/自爆/光环/暴怒/分裂/护盾各有应对' % len(evs), fill='#ffb3a8', font=('Microsoft YaHei', 10, 'bold'))
-        td_draw_scrollbar(cv, _ms, _sc, 86, 714)
+        td_draw_scrollbar(cv, _ms, _sc, 86, 710)
     cv.create_rectangle(0, 0, TD_W, 84, fill='#101822', outline='')
     cv.create_rectangle(0, 0, TD_W, 74, fill='#0b1219', outline='')
     cv.create_text(30, 37, anchor='w', text='图 鉴 · ' + ('防御设施' if T.get('codex_tab', 0) == 0 else '敌军情报'), fill='#ffe27a', font=('Microsoft YaHei', 24, 'bold'))
@@ -13958,7 +14315,7 @@ def td_click(T, x, y):
         if 430 <= x <= 810 and 560 <= y <= 636:
             _unl = td_world_unlocked(_wsel)
             T['home_msg'] = None
-            td_reset(T, max(1, min(_unl, int(T.get('sel_level', 1)))), world=_wsel)
+            td_open_prestart(T, level=max(1, min(_unl, int(T.get('sel_level', 1)))), world=_wsel, mode='main')
         elif 236 <= x <= 446 and 202 <= y <= 250:
             _nw = (_wsel - 1) % TD_WORLDS
             G['td_world'] = _nw
@@ -13985,7 +14342,7 @@ def td_click(T, x, y):
             td_draw_home(T)
         elif 30 <= x <= 430 and 656 <= y <= 710:
             T['home_msg'] = None
-            td_reset(T, 1, world=_wsel, mode='endless')
+            td_open_prestart(T, level=1, world=_wsel, mode='endless')
         elif 470 <= x <= 770 and 656 <= y <= 710:
             T['screen'] = 'codex'
             T['codex_page'] = 0
@@ -13993,6 +14350,7 @@ def td_click(T, x, y):
             T['enemy_scroll'] = 0
             T['codex_tab'] = 0
             T['codex_sel'] = None
+            T['codex_cat'] = '全部'
             T['demo_preview'] = {}
             T['codex_msg'] = None
             T['last'] = time.time()
@@ -14028,6 +14386,9 @@ def td_click(T, x, y):
             T['synth_last'] = None
             T['synth_msg'] = None
             T['synth_scroll'] = 0
+            T['synth_cat'] = '全部'
+            T['synth_page'] = 0
+            T['synth_mode'] = 0
             td_draw_synth(T)
         elif 30 <= x <= 170 and 20 <= y <= 56:
             td_close()
@@ -14048,7 +14409,7 @@ def td_click(T, x, y):
                         T['dung_sel'] = _dg
                         T['dung_msg'] = None
                         T['last'] = time.time()
-                        td_reset(T, _st, world=TD_DUNGEONS[_dg]['world'], dungeon=_dg, dstage=_st, mode='dungeon')
+                        td_open_prestart(T, level=_st, world=TD_DUNGEONS[_dg]['world'], dungeon=_dg, dstage=_st, mode='dungeon')
                     else:
                         if _st > 1 and td_dung_prog_raw()[_dg] < _st - 1:
                             _m = '第 %d 层未解锁：请先通关本副本第 %d 层' % (_st, _st - 1)
@@ -14061,11 +14422,28 @@ def td_click(T, x, y):
         return
     if scr == 'deck':
         td_ensure_prog()
+        if T.get('deck_from') == 'prestart' and 30 <= x <= 132 and 10 <= y <= 40:
+            T['pending_start'] = None
+            T['deck_from'] = None
+            T['screen'] = 'home'
+            T['last'] = time.time()
+            td_snd('click', 0.02)
+            td_draw_home(T)
+            return
+        for _cn, _bx0, _by0, _bx1, _by1 in td_cat_tabs_rects(24, 1216, 744, 774):
+            if _bx0 <= x <= _bx1 and _by0 <= y <= _by1:
+                T['deck_cat'] = _cn
+                T['deck_scroll'] = 0
+                T['deck_msg'] = None
+                td_snd('click', 0.0)
+                td_draw_deck(T)
+                return
         dmx = td_deck_max()
-        avail = td_deck_available()
-        dk = [k for k in list(G.get('td_deck') or TD_CARDS[:TD_DECK_BASE]) if k in avail]
-        if not dk and avail:
-            dk = list(avail[:dmx])
+        avail_all = td_deck_available()
+        avail = td_deck_filtered(T)
+        dk = [k for k in list(G.get('td_deck') or TD_CARDS[:TD_DECK_BASE]) if k in avail_all]
+        if not dk and avail_all:
+            dk = list(avail_all[:dmx])
         _sc = max(0, int(T.get('deck_scroll', 0) or 0))
         for i, kind in enumerate(avail):
             if y < 176 or y > 592:
@@ -14093,7 +14471,13 @@ def td_click(T, x, y):
                 return
         if 480 <= x <= 760 and 682 <= y <= 738:
             T['deck_msg'] = None
-            if T.get('deck_from') == 'battle':
+            if T.get('deck_from') == 'prestart':
+                _ps = dict(T.get('pending_start') or {})
+                T['pending_start'] = None
+                T['deck_from'] = None
+                td_snd('click', 0.0)
+                td_reset(T, **_ps)
+            elif T.get('deck_from') == 'battle':
                 T['deck_from'] = None
                 T['deck'] = list(G.get('td_deck') or TD_CARDS[:TD_DECK_BASE])
                 T['screen'] = 'game'
@@ -14202,12 +14586,21 @@ def td_click(T, x, y):
                 td_draw_home(T)
             return
         if T.get('codex_tab', 0) == 0:
+            for _cn, _bx0, _by0, _bx1, _by1 in td_cat_tabs_rects(24, 1196, 716, 744):
+                if _bx0 <= x <= _bx1 and _by0 <= y <= _by1:
+                    T['codex_cat'] = _cn
+                    T['codex_scroll'] = 0
+                    T['codex_sel'] = None
+                    T['codex_msg'] = None
+                    td_snd('click', 0.04)
+                    td_draw_codex(T)
+                    return
             _sc = max(0, int(T.get('codex_scroll', 0) or 0))
             _vis = []
-            for i, kind in enumerate(TD_CARDS_ORDER):
+            for i, kind in enumerate(td_codex_cards(T)):
                 cx = 24 + (i % 4) * 302
                 cy = 92 + (i // 4) * 318 - _sc
-                if cy + 300 < 86 or cy > 714:
+                if cy + 300 < 86 or cy > 710:
                     continue
                 _vis.append((kind, cx, cy))
             for kind, cx, cy in _vis:
@@ -14247,6 +14640,41 @@ def td_click(T, x, y):
             T['synth_msg'] = None
             td_draw_home(T)
             return
+        for _cn, _bx0, _by0, _bx1, _by1 in td_cat_tabs_rects(26, 756, 120, 144):
+            if _bx0 <= x <= _bx1 and _by0 <= y <= _by1:
+                T['synth_cat'] = _cn
+                T['synth_page'] = 0
+                T['synth_msg'] = None
+                td_snd('click', 0.04)
+                td_draw_synth(T)
+                return
+        _cards = td_synth_cards(T)
+        _pages = max(1, (len(_cards) + 29) // 30)
+        _pg = max(0, min(_pages - 1, int(T.get('synth_page', 0) or 0)))
+        if 616 <= x <= 648 and 148 <= y <= 174:
+            if _pg > 0:
+                T['synth_page'] = _pg - 1
+                td_snd('click', 0.04)
+                td_draw_synth(T)
+            return
+        if 716 <= x <= 748 and 148 <= y <= 174:
+            if _pg < _pages - 1:
+                T['synth_page'] = _pg + 1
+                td_snd('click', 0.04)
+                td_draw_synth(T)
+            return
+        if 794 <= x <= 986 and 252 <= y <= 280:
+            T['synth_mode'] = 0
+            T['synth_msg'] = None
+            td_snd('click', 0.04)
+            td_draw_synth(T)
+            return
+        if 990 <= x <= 1186 and 252 <= y <= 280:
+            T['synth_mode'] = 1
+            T['synth_msg'] = None
+            td_snd('click', 0.04)
+            td_draw_synth(T)
+            return
         pk = td_synth_pick_list(T)
         for si in range(TD_SYNTH_COST):
             sx = 794 + si * 136
@@ -14258,15 +14686,15 @@ def td_click(T, x, y):
                     td_snd('click', 0.04)
                     td_draw_synth(T)
                 return
-        if 916 <= x <= 1068 and 580 <= y <= 618:
+        if 916 <= x <= 1068 and 570 <= y <= 604:
             if pk:
                 T['synth_pick'] = []
                 T['synth_msg'] = ('已清空材料槽', '#9fc3f0')
                 td_snd('click', 0.04)
             td_draw_synth(T)
             return
-        if 800 <= x <= 1184 and 498 <= y <= 566:
-            ok, msg, res = td_synth_do(pk)
+        if 800 <= x <= 1184 and 490 <= y <= 556:
+            ok, msg, res = td_synth_do(pk, adv=bool(int(T.get('synth_mode', 0) or 0)))
             if ok:
                 T['synth_pick'] = []
                 T['synth_last'] = res
@@ -14277,10 +14705,10 @@ def td_click(T, x, y):
                 td_snd('click', 0.05)
             td_draw_synth(T)
             return
-        if 18 <= x <= 770 and 150 <= y <= 708:
-            for i, kind in enumerate(TD_CARDS_ORDER):
+        if 18 <= x <= 770 and 176 <= y <= 674:
+            for i, kind in enumerate(_cards[_pg * 30:_pg * 30 + 30]):
                 x0, y0 = td_synth_cell(i)
-                if x0 <= x <= x0 + 136 and y0 <= y <= y0 + 82:
+                if x0 <= x <= x0 + 136 and y0 <= y <= y0 + 78:
                     cnt = td_shard_get(kind)
                     used = pk.count(kind)
                     if cnt <= 0:
@@ -14321,9 +14749,9 @@ def td_click(T, x, y):
                 _dgw = td_dung_clamp(T.get('dungeon', 0))
                 _dsw = td_dung_stage_clamp(T.get('dstage', T.get('level', 1)))
                 if _dsw < TD_DUNG_STAGES:
-                    td_reset(T, _dsw + 1, world=TD_DUNGEONS[_dgw]['world'], dungeon=_dgw, dstage=_dsw + 1, mode='dungeon')
+                    td_open_prestart(T, level=_dsw + 1, world=TD_DUNGEONS[_dgw]['world'], dungeon=_dgw, dstage=_dsw + 1, mode='dungeon')
                 elif _dgw < len(TD_DUNGEONS) - 1:
-                    td_reset(T, 1, world=TD_DUNGEONS[_dgw + 1]['world'], dungeon=_dgw + 1, dstage=1, mode='dungeon')
+                    td_open_prestart(T, level=1, world=TD_DUNGEONS[_dgw + 1]['world'], dungeon=_dgw + 1, dstage=1, mode='dungeon')
                 else:
                     T['screen'] = 'dungeon'
                     T['dung_sel'] = _dgw
@@ -14334,12 +14762,12 @@ def td_click(T, x, y):
                 _lv = int(T.get('level', 1) or 1)
                 _mxw = td_max_level(T.get('diff', G.get('td_diff', 0)))
                 if _lv < _mxw:
-                    td_reset(T, _lv + 1, world=_wd, mode='main')
+                    td_open_prestart(T, level=_lv + 1, world=_wd, mode='main')
                 elif _wd < TD_WORLDS - 1:
                     G['td_world'] = _wd + 1
                     td_ensure_prog()
                     T['home_msg'] = None
-                    td_reset(T, 1, world=_wd + 1, mode='main')
+                    td_open_prestart(T, level=1, world=_wd + 1, mode='main')
                 else:
                     G['td_world'] = _wd
                     T['screen'] = 'home'
@@ -14360,13 +14788,13 @@ def td_click(T, x, y):
     if T['state'] == 'lose':
         if 370 <= x <= 570 and 395 <= y <= 445:
             if td_is_endless(T):
-                td_reset(T, 1, world=T.get('world', G.get('td_world', 0)), mode='endless')
+                td_open_prestart(T, level=1, world=T.get('world', G.get('td_world', 0)), mode='endless')
             elif td_is_dungeon(T):
                 _dgl = td_dung_clamp(T.get('dungeon', 0))
                 _dsl = td_dung_stage_clamp(T.get('dstage', T.get('level', 1)))
-                td_reset(T, _dsl, world=TD_DUNGEONS[_dgl]['world'], dungeon=_dgl, dstage=_dsl, mode='dungeon')
+                td_open_prestart(T, level=_dsl, world=TD_DUNGEONS[_dgl]['world'], dungeon=_dgl, dstage=_dsl, mode='dungeon')
             else:
-                td_reset(T, T.get('level', 1), world=T.get('world', G.get('td_world', 0)), mode='main')
+                td_open_prestart(T, level=T.get('level', 1), world=T.get('world', G.get('td_world', 0)), mode='main')
         elif 680 <= x <= 850 and 395 <= y <= 445:
             if td_is_dungeon(T):
                 T['screen'] = 'dungeon'
@@ -14381,15 +14809,7 @@ def td_click(T, x, y):
                 td_draw_home(T)
         return
     if y <= 44:
-        if 700 <= x <= 858 and T.get('state') == 'prep' and int(T.get('wave', 1)) == 1:
-            T['screen'] = 'deck'
-            T['deck_page'] = 0
-            T['deck_scroll'] = 0
-            T['deck_msg'] = None
-            T['deck_from'] = 'battle'
-            td_draw_deck(T)
-            return
-        if 880 <= x <= 1020:
+        if 880 <= x <= 1020 and T.get('state') == 'prep':
             td_start_wave(T)
         elif 1030 <= x <= 1100:
             T['speed'] = 2 if T['speed'] == 1 else 1
@@ -14505,7 +14925,7 @@ def td_tick():
             T['alive'] = False
 
 
-def td_reset(T, level=None, world=None, dungeon=None, dstage=None, mode=None):
+def td_reset(T, level=None, world=None, dungeon=None, dstage=None, mode=None, auto_start=True):
     td_ensure_prog()
     if mode is None:
         mode = 'main'
@@ -14546,7 +14966,7 @@ def td_reset(T, level=None, world=None, dungeon=None, dstage=None, mode=None):
             T['win'].after_cancel(T['job'])
         except Exception:
             pass
-    T.update({'gold': td_start_gold() + td_world_gold_bonus(world), 'base_hp': 100, 'wave': 1, 'state': 'prep', 'prep_t': 10.0, 'spawns': [], 'spawn_t': 0.0,
+    T.update({'gold': td_start_gold() + td_world_gold_bonus(world), 'base_hp': 100, 'wave': 1, 'state': 'prep', 'prep_t': 0.0, 'spawns': [], 'spawn_t': 0.0,
               'level': level, 'world': world, 'maxwave': maxwave, 'sel_level': _sel, 'world_reward_msg': None,
               'mode': mode, 'dungeon': dg, 'dstage': st, 'diff': td_diff_idx(),
               'enemies': [], 'defs': [], 'soldiers': [], 'projs': [], 'fx': [], 'occ': {}, 'seq': 1,
@@ -14555,10 +14975,12 @@ def td_reset(T, level=None, world=None, dungeon=None, dstage=None, mode=None):
               'ebullets': [], 'eprojs': [], 'carts': [{'row': _ci, 'x': 86.0, 'state': 'idle'} for _ci in range(td_cart_max())],
               'deck': list(G.get('td_deck') or TD_CARDS[:TD_DECK_BASE]), 'deck_msg': None, 'deck_from': None,
               'deck_scroll': 0, 'codex_scroll': 0, 'enemy_scroll': 0, 'scroll_drag': False,
-              'drag_energy': False, 'drag_xy': None, 'win_funds': 0, 'gacha_res': [], 'gacha_msg': None, 'shop_msg': None, 'synth_pick': [], 'synth_last': None, 'synth_msg': None, 'synth_scroll': 0, 'jam_t': 0.0, 'speed_boost_t': 0.0,
+              'drag_energy': False, 'drag_xy': None, 'win_funds': 0, 'gacha_res': [], 'gacha_msg': None, 'shop_msg': None, 'synth_pick': [], 'synth_last': None, 'synth_msg': None, 'synth_scroll': 0, 'synth_mode': 0, 'synth_page': 0, 'pending_start': None, 'deck_cat': '全部', 'codex_cat': '全部', 'jam_t': 0.0, 'speed_boost_t': 0.0,
               'endless_msg': None, 'endless_reached': 0, 'endless_funds': 0, 'endless_shards': 0, 'expert_medal_new': 0})
     if mode == 'main' and td_diff_idx() == 0:
         G['td_prog'] = td_world_unlocked(world)
+    if auto_start:
+        td_start_wave(T)
     td_draw_game(T)
     T['job'] = T['win'].after(33, td_tick)
 
@@ -14605,7 +15027,9 @@ def td_open():
         _wd0 = td_world_clamp(G.get('td_world', 0))
         TD.update({'win': win, 'cv': cv, 'alive': True, 'job': None, 't': 0.0, 'screen': 'home', 'codex_tab': 0,
                    'sel_level': td_world_unlocked(_wd0), 'gacha_res': [], 'gacha_msg': None, 'shop_msg': None,
-                   'mode': 'main', 'dungeon': 0, 'dstage': 1, 'dung_sel': 0, 'dung_msg': None})
+                   'mode': 'main', 'dungeon': 0, 'dstage': 1, 'dung_sel': 0, 'dung_msg': None,
+                   'deck_cat': '全部', 'codex_cat': '全部', 'synth_cat': '全部', 'synth_page': 0, 'synth_mode': 0,
+                   'pending_start': None, 'deck_from': None})
         _auto = td_load_battle(TD) if td_battle_has() else False
         if _auto:
             if not TD.get('job'):

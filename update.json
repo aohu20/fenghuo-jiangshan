@@ -1,16 +1,16 @@
 {
   "game": "fhjs",
-  "ver": "3.87",
+  "ver": "3.88",
   "date": "2026-12-24",
-  "notes": "修复“检查更新仍显示 V3.85 为最新版”：更新清单获取由“首个响应源”改为并发查询全部源并取最高版本，新增 @3.87 固定源并置顶，避免 jsDelivr @main 旧缓存覆盖新版清单。",
-  "url": "https://github.com/aohu20/fenghuo-jiangshan/releases/download/v3.87/fenghuo_jiangshan.py",
+  "notes": "新增300种设施（共327种）并按12大功能分类筛选；开局前弹出选卡界面、确认后立即开战且波次间不再等待备战；碎片合成新增普通/高级模式（高级消耗80经费，紫/橙高品质概率显著提升）；优化图鉴演示与战斗卡牌绘制以保持帧率。",
+  "url": "https://github.com/aohu20/fenghuo-jiangshan/releases/download/v3.88/fenghuo_jiangshan.py",
   "mirrors": [
-    "https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@3.87/fenghuo_jiangshan.py",
+    "https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@3.88/fenghuo_jiangshan.py",
     "https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@main/fenghuo_jiangshan.py",
     "https://ghproxy.net/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py",
     "https://gh-proxy.com/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py",
     "https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py"
   ],
-  "sha256": "f02d1ff00db4da0d627c034ec96f5a326ff8f267f23b78bf84ceac795bfbfbd7",
-  "size": 701890
+  "sha256": "30ccec40862f631736058c2ff5087b37d74ac0d31dba6ebe6625c03682fd321a",
+  "size": 725709
 }
