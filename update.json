@@ -1,0 +1,15 @@
+{
+  "game": "fhjs",
+  "ver": "3.82",
+  "date": "2026-12-24",
+  "notes": "修复云端更新点击无提示/无响应：检查与下载改为线程安全队列并弹窗反馈，新增多线路更新源与下载镜像；已是最新版本时不再误重启。",
+  "url": "https://github.com/aohu20/fenghuo-jiangshan/releases/download/v3.82/fenghuo_jiangshan.py",
+  "mirrors": [
+    "https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@main/fenghuo_jiangshan.py",
+    "https://ghproxy.net/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py",
+    "https://gh-proxy.com/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py",
+    "https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py"
+  ],
+  "sha256": "81115a379a063dc86b7e039c2efbcea893cb73f313bb47b500a8b6f91b8fba9b",
+  "size": 631574
+}
