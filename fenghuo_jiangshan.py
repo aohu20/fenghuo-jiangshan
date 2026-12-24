@@ -31,7 +31,7 @@ RIVER_Y0, RIVER_Y1 = 292, 388
 RIVER_BX0, RIVER_BX1 = 560, 730
 
 LEGION_CAP = 200
-VER = '3.84'
+VER = '3.85'
 UPDATE_TOPIC = 'fhjs-update-k9m2x7'
 UPDATE_MANIFEST_URL = 'https://ntfy.sh/' + UPDATE_TOPIC + '/json?poll=1&since=all'
 UPDATE_SOURCES = [
@@ -10635,6 +10635,7 @@ def td_update(T, dt):
 
 
 TD_ETYPE = {k: v.get('et', 'rifle') for k, v in TD_ENEMIES.items()}
+TD_DEF_SHIELD_CAP = 1.2
 
 
 def td_et_of(tp):
@@ -11479,7 +11480,7 @@ def td_load_battle(T):
             star = max(1, min(TD_MAXSTAR, int(it.get('star', 1))))
             base = TD_DEFS[kind]['hp'] * td_star_mul(star)
             maxhp = max(1.0, float(it.get('maxhp', base)))
-            hp = max(1.0, min(maxhp, float(it.get('hp', maxhp))))
+            hp = max(1.0, min(maxhp * TD_DEF_SHIELD_CAP, float(it.get('hp', maxhp))))
             x, y = td_cell(col, row)
             nid += 1
             d = {'id': nid, 'kind': kind, 'col': col, 'row': row, 'x': x, 'y': y, 'hp': hp, 'maxhp': maxhp,
@@ -11648,10 +11649,18 @@ def td_draw_game(T):
         td_draw_skin_def(cv, d['kind'], x, y, d['flash'] > 0, (_wi if _wi >= 0 else None), 1.0)
         _skc = TD_SKINS[d['kind']][_wi]['col'] if _wi >= 0 else '#9fc3f0'
         cv.create_text(x, y + 40, text=D['name'], fill=_skc, font=('Microsoft YaHei', 7))
-        n = int(round((d['hp'] / d['maxhp']) * 14))
-        if d['hp'] < d['maxhp'] - 0.5:
-            cv.create_rectangle(x - 26, y - 36, x + 26, y - 31, fill='#14202a', outline='')
-            cv.create_rectangle(x - 26, y - 36, x - 26 + 52 * max(0.0, d['hp'] / d['maxhp']), y - 31, fill='#6fd67a', outline='')
+        _dmh = max(1.0, float(d['maxhp']))
+        _dhp = max(0.0, float(d['hp']))
+        _dhf = max(0.0, min(1.0, _dhp / _dmh))
+        _dshp = max(0.0, _dhp - _dmh)
+        _dshf = max(0.0, min(1.0, _dshp / max(1.0, _dmh * (TD_DEF_SHIELD_CAP - 1.0))))
+        _dhc = '#6fd67a' if _dhf > 0.5 else ('#ffe27a' if _dhf > 0.25 else '#ff6a55')
+        cv.create_rectangle(x - 26, y - 36, x + 26, y - 31, fill='#14202a', outline='#0b1118', tags=('fac_hp',))
+        cv.create_rectangle(x - 26, y - 36, x - 26 + 52 * _dhf, y - 31, fill=_dhc, outline='', tags=('fac_hp',))
+        if _dshp > 0.5:
+            cv.create_rectangle(x - 26, y - 43, x + 26, y - 39, fill='#0b1a22', outline='#0b1118', tags=('fac_shield',))
+            cv.create_rectangle(x - 26, y - 43, x - 26 + 52 * _dshf, y - 39, fill='#5fe8ff', outline='', tags=('fac_shield',))
+            cv.create_oval(x - 36, y - 36, x + 36, y + 36, outline='#5fe8ff', width=2, dash=(5, 3), tags=('fac_shield_ring',))
         cv.create_text(x, y + 52, text='★' * max(1, d['star']), fill='#ffd35a', font=('Microsoft YaHei', 9, 'bold'))
         if d['kind'] in TD_PRODUCERS:
             _so = td_skin_eff_fast(d['kind'])

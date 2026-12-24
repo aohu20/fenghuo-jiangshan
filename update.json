@@ -1,15 +1,15 @@
 {
   "game": "fhjs",
-  "ver": "3.84",
+  "ver": "3.85",
   "date": "2026-12-24",
-  "notes": "新增50种敌人（每时空4种常规+1种特殊敌军，共59种，含护盾/光环/暴怒/回血/召唤/分裂/自爆/射击/治疗/减速抗性）；每时空特殊敌人在最终波登场；敌方常显血条并新增青色护盾条与破盾提示；主线新增专家模式（仅12关、敌军6-8阶、波次数量×1.75、独立进度与第12关奖励）；图鉴敌军情报扩展至59种，选卡页展示本关敌军与特殊敌军。",
-  "url": "https://github.com/aohu20/fenghuo-jiangshan/releases/download/v3.84/fenghuo_jiangshan.py",
+  "notes": "修复我方器械血条与护盾显示：器械血条常显（受损按比例缩短，低血变色）；野战医院超量治疗（最高120%）显示为青色护盾条与护盾光环；战斗存档读档保留护盾耐久。",
+  "url": "https://github.com/aohu20/fenghuo-jiangshan/releases/download/v3.85/fenghuo_jiangshan.py",
   "mirrors": [
     "https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@main/fenghuo_jiangshan.py",
     "https://ghproxy.net/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py",
     "https://gh-proxy.com/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py",
     "https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py"
   ],
-  "sha256": "9ae4ab0977539a2934a808a1760f36a45e11b2065f8f2e3d967ecaa305f42ec3",
-  "size": 688561
+  "sha256": "6211bd9264bae552a6f9d86c1765430656999b12c1724eeeb613845eb2ed6cf8",
+  "size": 689258
 }
