@@ -1,16 +1,16 @@
 {
   "game": "fhjs",
-  "ver": "3.86",
+  "ver": "3.87",
   "date": "2026-12-24",
-  "notes": "四项更新：①专家模式专属回报：每时空专家12关首通得专家勋章+300经费，10枚集齐获称号“时空统帅”；②新增中后期玩法“无尽试炼”：无波次上限、每2波敌军升1阶至10阶、每5波出BOSS与时空特殊敌人、每3波突破奖励经费+60与随机碎片+1，失败按击退波数结算经费与碎片并记录最高波数；③设置新增“画面减负模式”：隐藏满血器械血条、护盾光环与装饰圈，关闭伤害跳字，保留受损血条/护盾条/波次提示；④器械护盾正式机制：野战医院2★起为范围150内器械提供20%-40%护盾上限并自动回充，护盾吸收伤害、破盾2.6秒后回充，医院大招回满血并充满护盾，5★周期修理并护盾充能；存档读档保留护盾并把旧版超量治疗迁移为护盾。",
-  "url": "https://github.com/aohu20/fenghuo-jiangshan/releases/download/v3.86/fenghuo_jiangshan.py",
+  "notes": "修复“检查更新仍显示 V3.85 为最新版”：更新清单获取由“首个响应源”改为并发查询全部源并取最高版本，新增 @3.87 固定源并置顶，避免 jsDelivr @main 旧缓存覆盖新版清单。",
+  "url": "https://github.com/aohu20/fenghuo-jiangshan/releases/download/v3.87/fenghuo_jiangshan.py",
   "mirrors": [
-    "https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@3.86/fenghuo_jiangshan.py",
+    "https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@3.87/fenghuo_jiangshan.py",
     "https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@main/fenghuo_jiangshan.py",
     "https://ghproxy.net/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py",
     "https://gh-proxy.com/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py",
     "https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py"
   ],
-  "sha256": "2746f16affd3c0182f03d1c21257b89442d452af5c5e67a2b1e695af551f4623",
-  "size": 701708
+  "sha256": "f02d1ff00db4da0d627c034ec96f5a326ff8f267f23b78bf84ceac795bfbfbd7",
+  "size": 701890
 }

@@ -31,15 +31,16 @@ RIVER_Y0, RIVER_Y1 = 292, 388
 RIVER_BX0, RIVER_BX1 = 560, 730
 
 LEGION_CAP = 200
-VER = '3.86'
+VER = '3.87'
 UPDATE_TOPIC = 'fhjs-update-k9m2x7'
 UPDATE_MANIFEST_URL = 'https://ntfy.sh/' + UPDATE_TOPIC + '/json?poll=1&since=all'
 UPDATE_SOURCES = [
-    'https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@main/update.json',
+    'https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@3.87/update.json',
+    'https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/update.json',
     'https://ghproxy.net/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/update.json',
     'https://gh-proxy.com/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/update.json',
-    'https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/update.json',
     'https://github.com/aohu20/fenghuo-jiangshan/releases/latest/download/update.json',
+    'https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@main/update.json',
     UPDATE_MANIFEST_URL,
 ]
 _upd_busy = [False]
@@ -1547,7 +1548,7 @@ def _parse_manifest(raw):
     return best
 
 
-def fetch_manifest(timeout=6):
+def fetch_manifest(timeout=5):
     srcs = list(UPDATE_SOURCES)
     if not srcs:
         return None
@@ -1567,8 +1568,9 @@ def fetch_manifest(timeout=6):
 
     for u in srcs:
         threading.Thread(target=one, args=(u,), daemon=True).start()
+    best = None
     done = 0
-    deadline = time.time() + timeout + 1.0
+    deadline = time.time() + timeout + 0.5
     while done < len(srcs):
         left = deadline - time.time()
         if left <= 0:
@@ -1579,8 +1581,9 @@ def fetch_manifest(timeout=6):
             break
         done += 1
         if ok and mf:
-            return mf
-    return None
+            if best is None or _ver_num(mf.get('ver')) > _ver_num(best.get('ver')):
+                best = mf
+    return best
 
 
 def _ver_num(v):
@@ -1823,7 +1826,7 @@ def check_update_btn():
 
     def work():
         try:
-            mf = fetch_manifest()
+            mf = fetch_manifest(4)
         except Exception:
             mf = None
         if mf is None:
