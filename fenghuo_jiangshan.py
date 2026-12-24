@@ -32,11 +32,11 @@ RIVER_Y0, RIVER_Y1 = 292, 388
 RIVER_BX0, RIVER_BX1 = 560, 730
 
 LEGION_CAP = 200
-VER = '3.89'
+VER = '3.90'
 UPDATE_TOPIC = 'fhjs-update-k9m2x7'
 UPDATE_MANIFEST_URL = 'https://ntfy.sh/' + UPDATE_TOPIC + '/json?poll=1&since=all'
 UPDATE_SOURCES = [
-    'https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@3.89/update.json',
+    'https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@3.90/update.json',
     'https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/update.json',
     'https://ghproxy.net/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/update.json',
     'https://gh-proxy.com/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/update.json',
@@ -9202,6 +9202,56 @@ def td_set_dmg(T, x, y, n, col='#ffffff'):
     fx.append({'kind': 'dmg', 'x': x + random.uniform(-8, 8), 'y': y - 22, 'txt': '-%d' % n, 'val': n, 't': 0.0, 'dur': 0.55, 'col': col})
 
 
+def td_big_waves(T):
+    if td_is_endless(T):
+        return [5]
+    mw = max(1, int(T.get('maxwave', 10) or 10))
+    out = list(range(5, mw + 1, 5))
+    if mw not in out:
+        out.append(mw)
+    return out
+
+
+def td_is_big_wave(T, w=None):
+    try:
+        w = int(w if w is not None else T.get('wave', 1))
+    except Exception:
+        w = 1
+    if td_is_endless(T):
+        return w > 0 and w % 5 == 0
+    return w in td_big_waves(T)
+
+
+def td_wave_clear_frac(T):
+    if T.get('state') == 'win':
+        return 1.0
+    if T.get('state') == 'prep':
+        return 0.0
+    total = int(T.get('wave_total', 0) or 0)
+    sp = T.get('spawns') or []
+    en = T.get('enemies') or []
+    if total <= 0:
+        total = len(sp) + len(en)
+    if total <= 0:
+        return 0.0
+    spawned = max(0, min(total, total - len(sp)))
+    cleared = max(0, min(total, total - len(sp) - len(en)))
+    return max(0.0, min(1.0, 0.55 * (spawned / float(total)) + 0.45 * (cleared / float(total))))
+
+
+def td_battle_progress(T):
+    w = max(1, int(T.get('wave', 1) or 1))
+    if T.get('state') == 'win':
+        return 1.0, w, 1.0
+    fr = td_wave_clear_frac(T)
+    if td_is_endless(T):
+        pos = (((w - 1) % 5) + fr) / 5.0
+    else:
+        mw = max(1, int(T.get('maxwave', 10) or 10))
+        pos = ((w - 1) + fr) / float(mw)
+    return max(0.0, min(1.0, pos)), w, fr
+
+
 def td_wave_list(w, maxw=10, level=1, world=0, diff=0):
     wd = td_world_clamp(world)
     _di = td_diff_idx(diff)
@@ -9344,8 +9394,11 @@ def td_start_wave(T):
         T['spawns'] = td_dung_wave_list(T.get('dungeon', 0), T.get('dstage', T.get('level', 1)), T['wave'])
     else:
         T['spawns'] = td_wave_list(T['wave'], T.get('maxwave', 10), T.get('level', 1), T.get('world', G.get('td_world', 0)), T.get('diff', G.get('td_diff', 0)))
+    T['wave_total'] = len(T['spawns'])
     T['spawn_t'] = 0.0
     T['prep_t'] = 0.0
+    if td_is_big_wave(T, T.get('wave', 1)) and isinstance(T.get('fx'), list):
+        td_fx(T, 'text', TD_W / 2.0, 286, '一大波敌军来袭！', 1.5)
     td_snd('drum', 0.2)
 
 
@@ -12585,6 +12638,7 @@ def td_load_battle(T):
         T['prep_t'] = 0.0
         T['enemies'] = []
         T['spawns'] = []
+        T['wave_total'] = 0
         T['spawn_t'] = 0.0
         T['projs'] = []
         T['fx'] = []
@@ -12637,6 +12691,53 @@ def td_battle_card_rect(i, n):
     _sx = 8.0 + (1020.0 - _pitch * _n) * 0.5
     _x0 = _sx + i * _pitch + (_pitch - _w) * 0.5
     return _x0, 48.0, _x0 + _w, 138.0
+
+
+def td_draw_battle_progress(cv, T):
+    _x0, _x1 = 236.0, 1002.0
+    cv.create_rectangle(0, 752, TD_W, TD_H, fill='#0b1219', outline='')
+    cv.create_line(0, 752, TD_W, 752, fill='#26384c')
+    cv.create_rectangle(_x0, 762, _x1, 774, fill='#152331', outline='#3a5570', width=1)
+    _pos, _w, _fr = td_battle_progress(T)
+    if _pos > 0.002:
+        cv.create_rectangle(_x0 + 1, 764, _x0 + 1 + (_x1 - _x0 - 2) * _pos, 772, fill='#45c777', outline='')
+    _end = td_is_endless(T)
+    _flags = td_big_waves(T)
+    _mw = 5 if _end else max(1, int(T.get('maxwave', 10) or 10))
+    _st = T.get('state', 'fight')
+    _cur_big = td_is_big_wave(T, _w) and _st != 'win'
+    for _fw in _flags:
+        _rel = float(_fw) / float(_mw)
+        _fx = _x0 + (_x1 - _x0) * _rel
+        if _end:
+            _active = _cur_big
+            _passed = False
+        else:
+            _active = (_w == _fw) and (_st != 'win')
+            _passed = (_w > _fw) or (_st == 'win')
+        _fc = '#ff5a4a' if _active else ('#ffd35a' if _passed else '#7f99b0')
+        cv.create_polygon(_fx, 755, _fx + 2, 755, _fx + 2, 756, _fx + 14, 759, _fx + 2, 762, _fx + 2, 773, _fx, 773, fill=_fc, outline='#2b1a1a')
+    cv.create_text(12, 766, anchor='w', text='战场进度', fill='#9fd6ff', font=('Microsoft YaHei', 9, 'bold'))
+    _wt = ('无尽第%d波' % _w) if _end else ('第%d/%d波' % (_w, _mw))
+    cv.create_text(88, 766, anchor='w', text=_wt, fill='#ffe2a0', font=('Microsoft YaHei', 9, 'bold'))
+    _px = _x0 + (_x1 - _x0) * _pos
+    cv.create_oval(_px - 7, 760, _px + 7, 774, fill='#8bd16f', outline='#17301b', width=2)
+    cv.create_oval(_px - 4, 764, _px - 1, 768, fill='#251515', outline='')
+    cv.create_oval(_px + 1, 764, _px + 4, 768, fill='#251515', outline='')
+    if _end:
+        _rt = '一大波来袭！' if _cur_big else '每5波一大波 · 1旗'
+        _rc = '#ff8a7a' if _cur_big else '#ffd35a'
+    elif _cur_big:
+        _rt = '一大波 · 第%d波！' % _w
+        _rc = '#ff8a7a'
+    else:
+        _nx = next((q for q in _flags if q > _w), None)
+        if _nx is not None and _st != 'win':
+            _rt = '下一大波：第%d波' % _nx
+        else:
+            _rt = '大波旗：' + '·'.join(str(q) for q in _flags)
+        _rc = '#ffd35a'
+    cv.create_text(1020, 766, anchor='w', text=_rt, fill=_rc, font=('Microsoft YaHei', 8, 'bold'))
 
 
 def td_draw_game(T):
@@ -13093,6 +13194,7 @@ def td_draw_game(T):
         cv.create_oval(_cx2 - 15 * _sc2, _cy2 - 15 * _sc2, _cx2 + 15 * _sc2, _cy2 + 15 * _sc2, fill='#d99a1f', outline='#ffe9a0', width=2)
         cv.create_oval(_cx2 - 11 * _sc2, _cy2 - 11 * _sc2, _cx2 + 11 * _sc2, _cy2 + 11 * _sc2, fill='#ffd35a', outline='#fff2b8')
         cv.create_text(_cx2, _cy2, text='能', fill='#6b3d00', font=('Microsoft YaHei', int(max(8, 11 * _sc2)), 'bold'))
+    td_draw_battle_progress(cv, T)
     if T['state'] == 'lose':
         cv.create_rectangle(320, 240, 920, 470, fill='#0b1219', outline='#ffe2a0', width=2)
         cv.create_text(620, 290, text='指挥部失守！失败', fill='#ff9a8a', font=('Microsoft YaHei', 24, 'bold'))
@@ -15778,7 +15880,7 @@ def td_reset(T, level=None, world=None, dungeon=None, dstage=None, mode=None, au
             T['win'].after_cancel(T['job'])
         except Exception:
             pass
-    T.update({'gold': td_start_gold() + td_world_gold_bonus(world), 'base_hp': 100, 'wave': 1, 'state': 'prep', 'prep_t': 0.0, 'spawns': [], 'spawn_t': 0.0,
+    T.update({'gold': td_start_gold() + td_world_gold_bonus(world), 'base_hp': 100, 'wave': 1, 'state': 'prep', 'prep_t': 0.0, 'spawns': [], 'wave_total': 0, 'spawn_t': 0.0,
               'level': level, 'world': world, 'maxwave': maxwave, 'sel_level': _sel, 'world_reward_msg': None,
               'mode': mode, 'dungeon': dg, 'dstage': st, 'diff': td_diff_idx(),
               'enemies': [], 'defs': [], 'soldiers': [], 'projs': [], 'fx': [], 'occ': {}, 'seq': 1,

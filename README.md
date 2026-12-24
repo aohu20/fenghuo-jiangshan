@@ -1,7 +1,8 @@
 # 烽火江山
 
-单文件 tkinter 现代战争大战略 + 塔防游戏，当前云端版本 V3.89。
+最新版本：V3.90（2026-12-24）
 
-- 直接运行：`python fenghuo_jiangshan.py`
-- 游戏内主界面点击「检查云端更新 V3.89」可检查并下载新版。
-- 更新清单：`update.json`
+- 下载：https://github.com/aohu20/fenghuo-jiangshan/releases/latest/download/fenghuo_jiangshan.py
+- 更新清单：https://github.com/aohu20/fenghuo-jiangshan/releases/latest/download/update.json
+
+V3.90：底部战场进度条 + 大波旗（每5波及最终波插旗，无尽每5波循环），一大波提示与下一大波预告。
