@@ -1,19 +1,35 @@
 {
   "game": "fhjs",
-  "ver": "3.93",
+  "ver": "3.94",
   "date": "2026-12-25",
-  "notes": "每日迭代：新增第4位主将林岚（游猎将，技能斩首令：8秒内全军火器射程+25%、火器伤害+25%，冷却24秒，择将界面可选）；新增战场建筑通讯站（范围内友军攻速+12%、移速+8%，新的天线造型）；新增大地图事件演武场（当前军团全体补满员，已满员则兵源+12）；完善：鼠标靠近战场建筑显示光环范围，新手引导同步；AI：敌我残兵（血量低于40%）自动撤往己方野战医院疗伤、回至80%后再战，敌军目标选择改为网格近邻优先；帧率：战场光环按帧缓存、障碍物矩形缓存、目标搜索降复杂度，大战场更新耗时下降约8-10%。",
-  "url": "https://github.com/aohu20/fenghuo-jiangshan/releases/download/v3.93/fenghuo_jiangshan.py",
+  "notes": "图鉴与选卡新增右上角搜索：图鉴（防御设施/敌军情报）与战前选卡界面右上角新增搜索框，输入关键字实时刷新筛选结果；支持按设施名、分类、升阶技能、大招、碎片名、敌军标签与编号搜索，空格分隔多关键字，点 × 一键清空，退出重进各自记住关键字，无结果时显示空状态提示。",
+  "url": "https://github.com/aohu20/fenghuo-jiangshan/releases/download/v3.94/fenghuo_jiangshan.py",
   "mirrors": [
-    "https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@3.93/fenghuo_jiangshan.py",
+    "https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@3.94/fenghuo_jiangshan.py",
     "https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@main/fenghuo_jiangshan.py",
     "https://ghproxy.net/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py",
     "https://gh-proxy.com/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py",
     "https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py"
   ],
-  "sha256": "9d2c2e9b5f1c4e9e1de3c59fea13590bf26f3e0a0074a8a5584f772fdb391e9e",
-  "size": 796414,
+  "sha256": "420f1de5967d1ee35f6bf70a3493c8a6087f31241e793cb4d2fca1d33665eb08",
+  "size": 805434,
   "history": [
+    {
+      "game": "fhjs",
+      "ver": "3.93",
+      "date": "2026-12-25",
+      "notes": "每日迭代：新增第4位主将林岚（游猎将，技能斩首令：8秒内全军火器射程+25%、火器伤害+25%，冷却24秒，择将界面可选）；新增战场建筑通讯站（范围内友军攻速+12%、移速+8%，新的天线造型）；新增大地图事件演武场（当前军团全体补满员，已满员则兵源+12）；完善：鼠标靠近战场建筑显示光环范围，新手引导同步；AI：敌我残兵（血量低于40%）自动撤往己方野战医院疗伤、回至80%后再战，敌军目标选择改为网格近邻优先；帧率：战场光环按帧缓存、障碍物矩形缓存、目标搜索降复杂度，大战场更新耗时下降约8-10%。",
+      "url": "https://github.com/aohu20/fenghuo-jiangshan/releases/download/v3.93/fenghuo_jiangshan.py",
+      "mirrors": [
+        "https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@3.93/fenghuo_jiangshan.py",
+        "https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@main/fenghuo_jiangshan.py",
+        "https://ghproxy.net/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py",
+        "https://gh-proxy.com/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py",
+        "https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py"
+      ],
+      "sha256": "9d2c2e9b5f1c4e9e1de3c59fea13590bf26f3e0a0074a8a5584f772fdb391e9e",
+      "size": 796414
+    },
     {
       "game": "fhjs",
       "ver": "3.92",

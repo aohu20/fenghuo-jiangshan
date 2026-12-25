@@ -32,11 +32,11 @@ RIVER_Y0, RIVER_Y1 = 292, 388
 RIVER_BX0, RIVER_BX1 = 560, 730
 
 LEGION_CAP = 200
-VER = '3.93'
+VER = '3.94'
 UPDATE_TOPIC = 'fhjs-update-k9m2x7'
 UPDATE_MANIFEST_URL = 'https://ntfy.sh/' + UPDATE_TOPIC + '/json?poll=1&since=all'
 UPDATE_SOURCES = [
-    'https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@3.93/update.json',
+    'https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@3.94/update.json',
     'https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/update.json',
     'https://ghproxy.net/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/update.json',
     'https://gh-proxy.com/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/update.json',
@@ -13587,6 +13587,195 @@ def td_draw_dungeon(T):
         cv.create_text(620, 754, text='副本独立进度与首通奖励 · 解锁顺序：毒雾 → 熔炉 → 极夜 → 回廊 · 通关第 3 层解锁下一副本', fill='#8fa6bc', font=('Microsoft YaHei', 9, 'bold'))
 
 
+TD_SEARCH_GEO = {
+    'codex': {'box': (836, 18, 1080, 58), 'lab': (851, 38), 'ent': (868, 25, 180, 26), 'clr': (1052, 22, 1078, 54), 'cx': (1065, 38)},
+    'deck': {'box': (924, 8, 1228, 46), 'lab': (937, 27), 'ent': (950, 14, 236, 24), 'clr': (1190, 12, 1224, 44), 'cx': (1207, 27)},
+}
+_TD_FAC_HAY = {}
+_TD_ENE_HAY = {}
+
+
+def td_search_match(q, hay):
+    q = (q or '').strip().lower()
+    if not q:
+        return True
+    for w in q.split():
+        if w not in hay:
+            return False
+    return True
+
+
+def td_fac_hay(kind):
+    h = _TD_FAC_HAY.get(kind)
+    if h is None:
+        D = TD_DEFS.get(kind) or {}
+        _cat = td_cat_of(kind) or ''
+        p = [kind, D.get('name', ''), D.get('desc', ''), _cat, TD_CAT_SHORT.get(_cat, '')]
+        p.append(TD_RARITY_NAMES.get(TD_RARITY.get(kind, 1), ''))
+        p.append(TD_SHARDS.get(kind, ''))
+        p.append(TD_SHARD_SHORT.get(kind, ''))
+        p.append(TD_ULT_DESC.get(kind, ''))
+        for _s in (TD_SKILL_FULL.get(kind) or []):
+            p.append(_s)
+        for _st in range(1, 6):
+            try:
+                p.append(td_skill_short(kind, _st))
+            except Exception:
+                pass
+        h = ' '.join([str(x) for x in p if x]).lower()
+        _TD_FAC_HAY[kind] = h
+    return h
+
+
+def td_enemy_hay(et):
+    h = _TD_ENE_HAY.get(et)
+    if h is None:
+        E = TD_ENEMIES.get(et) or {}
+        p = [et, E.get('name', ''), E.get('desc', ''), TD_ENEMY_DESC.get(et, ''), td_enemy_tag(et) or '']
+        if E.get('special') is not None:
+            p.append('特殊')
+            try:
+                p.append(TD_WORLD_DEFS[int(E['special'])]['name'])
+            except Exception:
+                pass
+        h = ' '.join([str(x) for x in p if x]).lower()
+        _TD_ENE_HAY[et] = h
+    return h
+
+
+def td_enemy_filtered(T):
+    q = T.get('codex_q') or ''
+    if not q.strip():
+        return list(TD_ENEMY_ORDER)
+    return [et for et in TD_ENEMY_ORDER if td_search_match(q, td_enemy_hay(et))]
+
+
+def td_search_init(T):
+    try:
+        if T.get('search_ent') is not None:
+            return T['search_ent']
+        win = T.get('win')
+        cv = T.get('cv')
+        if win is None or cv is None:
+            return None
+        sv = tk.StringVar(master=win)
+        ent = tk.Entry(cv, textvariable=sv, font=('Microsoft YaHei', 10), bg='#0f1b28', fg='#eafff6', insertbackground='#ffe27a', relief='flat', bd=0, highlightthickness=1, highlightbackground='#2f5570', highlightcolor='#ffe27a', selectbackground='#3f6b8a', selectforeground='#ffffff')
+        ent.bind('<Escape>', lambda e: cv.focus_set())
+        sv.trace_add('write', lambda *a: td_search_changed(T))
+        T['search_sv'] = sv
+        T['search_ent'] = ent
+        T['search_mode'] = None
+        T['search_lock'] = False
+        if 'codex_q' not in T:
+            T['codex_q'] = ''
+        if 'deck_q' not in T:
+            T['deck_q'] = ''
+        return ent
+    except Exception:
+        return None
+
+
+def td_search_sync(T, mode):
+    ent = td_search_init(T)
+    if ent is None:
+        return
+    if T.get('search_mode') == mode:
+        return
+    T['search_mode'] = mode
+    if not mode:
+        try:
+            ent.place_forget()
+        except Exception:
+            pass
+        return
+    g = TD_SEARCH_GEO.get(mode)
+    if not g:
+        return
+    q = T.get('codex_q' if mode == 'codex' else 'deck_q') or ''
+    ex, ey, ew, eh = g['ent']
+    T['search_lock'] = True
+    try:
+        ent.delete(0, 'end')
+        if q:
+            ent.insert(0, q)
+        ent.place(x=ex, y=ey, width=ew, height=eh)
+        ent.lift()
+    except Exception:
+        pass
+    T['search_lock'] = False
+
+
+def td_search_draw(cv, T, mode):
+    g = TD_SEARCH_GEO.get(mode)
+    if not g:
+        return
+    x0, y0, x1, y1 = g['box']
+    cv.create_rectangle(x0, y0, x1, y1, fill='#0f1b28', outline='#6fb39f', width=2)
+    cv.create_text(g['lab'][0], g['lab'][1], text='搜', fill='#ffe27a', font=('Microsoft YaHei', 10, 'bold'))
+    cx0, cy0, cx1, cy1 = g['clr']
+    q = T.get('codex_q' if mode == 'codex' else 'deck_q') or ''
+    cv.create_rectangle(cx0, cy0, cx1, cy1, fill=('#3a4a5c' if q else '#16283a'), outline='#5b7b99', width=1)
+    cv.create_text(g['cx'][0], g['cx'][1], text='×', fill=('#eafff6' if q else '#5b7b99'), font=('Microsoft YaHei', 11, 'bold'))
+    td_search_sync(T, mode)
+
+
+def td_search_clear(T, x, y):
+    mode = T.get('search_mode')
+    if not mode:
+        return False
+    g = TD_SEARCH_GEO.get(mode)
+    if not g:
+        return False
+    cx0, cy0, cx1, cy1 = g['clr']
+    if cx0 <= x <= cx1 and cy0 <= y <= cy1:
+        key = 'codex_q' if mode == 'codex' else 'deck_q'
+        if T.get(key):
+            T[key] = ''
+            T['search_lock'] = True
+            try:
+                T['search_ent'].delete(0, 'end')
+            except Exception:
+                pass
+            T['search_lock'] = False
+            T['codex_scroll'] = 0
+            T['enemy_scroll'] = 0
+            T['deck_scroll'] = 0
+            if mode == 'codex':
+                T['codex_sel'] = None
+                td_draw_codex(T)
+            else:
+                T['deck_msg'] = None
+                td_draw_deck(T)
+        td_snd('click', 0.03)
+        return True
+    return False
+
+
+def td_search_changed(T):
+    if T.get('search_lock'):
+        return
+    mode = T.get('search_mode')
+    if not mode:
+        return
+    try:
+        q = T['search_sv'].get()
+    except Exception:
+        return
+    key = 'codex_q' if mode == 'codex' else 'deck_q'
+    if T.get(key) == q:
+        return
+    T[key] = q
+    if mode == 'codex':
+        T['codex_scroll'] = 0
+        T['enemy_scroll'] = 0
+        T['codex_sel'] = None
+        td_draw_codex(T)
+    elif mode == 'deck':
+        T['deck_scroll'] = 0
+        T['deck_msg'] = None
+        td_draw_deck(T)
+
+
 def td_cat_tabs_rects(x0=24, x1=1196, y0=706, y1=734):
     names = ['全部'] + TD_CATS
     n = len(names)
@@ -13613,6 +13802,9 @@ def td_deck_filtered(T):
         _arr = [k for k in avail_all if td_cat_of(k) == cat]
     else:
         _arr = list(avail_all)
+    _q = T.get('deck_q') or ''
+    if _q.strip():
+        _arr = [k for k in _arr if td_search_match(_q, td_fac_hay(k))]
     _pos = {k: i for i, k in enumerate(_arr)}
     _arr.sort(key=lambda k: (td_upgrade_rank(k), _pos.get(k, 0)))
     return _arr
@@ -13644,7 +13836,11 @@ def td_draw_deck(T):
     if _dcat != '全部' and _dcat not in TD_CATS:
         _dcat = '全部'
         T['deck_cat'] = '全部'
+    _dq = T.get('deck_q') or ''
+    _dqs = _dq.strip()
     avail = [k for k in avail_all if _dcat == '全部' or td_cat_of(k) == _dcat]
+    if _dqs:
+        avail = [k for k in avail if td_search_match(_dq, td_fac_hay(k))]
     _apos = {k: i for i, k in enumerate(avail)}
     avail.sort(key=lambda k: (td_upgrade_rank(k), _apos.get(k, 0)))
     dk = list(G.get('td_deck') or TD_CARDS[:TD_DECK_BASE])
@@ -13680,11 +13876,17 @@ def td_draw_deck(T):
         else:
             cv.create_rectangle(cx + 18, cy + 238, cx + TD_DECK_CW - 18, cy + 280, fill='#20323f', outline='#d7e8f5', width=2)
             cv.create_text(cx + TD_DECK_CW // 2, cy + 259, text='放入卡槽', fill='#f2f8ff', font=('Microsoft YaHei', 10, 'bold'))
+    if not avail:
+        if _dqs:
+            cv.create_text(620, 356, text='没有匹配「%s」的设施' % _dqs, fill='#ffe27a', font=('Microsoft YaHei', 20, 'bold'))
+            cv.create_text(620, 398, text='可按设施名、分类、技能、大招、碎片名或编号搜索（多个关键字用空格分隔）· 点右上角 × 清空', fill=('#9fc3f0' if not _dqs else '#9fc3f0'), font=('Microsoft YaHei', 10))
+        else:
+            cv.create_text(620, 360, text='当前分类暂无可选设施，换一个分类试试', fill='#9fc3f0', font=('Microsoft YaHei', 16, 'bold'))
     cv.create_rectangle(0, 0, TD_W, 176, fill='#16324a', outline='')
     cv.create_rectangle(0, 170, TD_W, 176, fill='#2f6a48', outline='')
     if dmx > 9:
         cv.create_text(620, 13, text='选 卡 · 出战卡组（战前选卡 · 开局即战）', fill='#ffe27a', font=('Microsoft YaHei', 16, 'bold'))
-        cv.create_text(620, 33, text='从 %d 种已解锁设施中挑选最多 %d 张卡 · 分类：%s（%d 种）· 可升级置顶 · 滚轮/滑动条浏览 · 点卡片放入/移出' % (len(avail_all), dmx, _dcat, len(avail)), fill='#bfe4ff', font=('Microsoft YaHei', 7, 'bold'))
+        cv.create_text(505, 33, text='从 %d 种已解锁设施中挑选最多 %d 张卡 · 分类：%s（%d 种）· 可升级置顶 · 点卡片放入/移出%s' % (len(avail_all), dmx, _dcat, len(avail), ((' · 搜索「%s」命中 %d 种' % (_dqs, len(avail))) if _dqs else ' · 滚轮浏览 · 右上角搜索')), fill='#bfe4ff', font=('Microsoft YaHei', 7, 'bold'))
         _cols = 9
         _gap = 4
         _bw = (1160 - (_cols - 1) * _gap) // _cols
@@ -13706,7 +13908,7 @@ def td_draw_deck(T):
                 cv.create_text(sx + 22 + (_bw - 22) / 2, sy + 15, text='空槽', fill='#3f5670', font=('Microsoft YaHei', 8, 'bold'))
     else:
         cv.create_text(620, 15, text='选 卡 · 出战卡组（战前选卡 · 开局即战）', fill='#ffe27a', font=('Microsoft YaHei', 18, 'bold'))
-        cv.create_text(620, 43, text='从 %d 种已解锁设施中挑选最多 %d 张卡 · 分类：%s（%d 种）· 可升级置顶 · 滚轮/滑动条浏览 · 点卡片放入/移出' % (len(avail_all), dmx, _dcat, len(avail)), fill='#bfe4ff', font=('Microsoft YaHei', 8, 'bold'))
+        cv.create_text(505, 43, text='从 %d 种已解锁设施中挑选最多 %d 张卡 · 分类：%s（%d 种）· 可升级置顶 · 点卡片放入/移出%s' % (len(avail_all), dmx, _dcat, len(avail), ((' · 搜索「%s」命中 %d 种' % (_dqs, len(avail))) if _dqs else ' · 滚轮浏览 · 右上角搜索')), fill='#bfe4ff', font=('Microsoft YaHei', 8, 'bold'))
         pitch = min(168, int(1160 / max(1, dmx)))
         bw = min(150, pitch - 12)
         start_x = (TD_W - dmx * pitch) // 2 + max(0, (pitch - bw) // 2)
@@ -13771,6 +13973,8 @@ def td_draw_deck(T):
     else:
         _didx2 = td_diff_idx(_pv_diff)
         _rline = '%s主线（%s） · 时空特性：%s（%s） · 强度：白<绿<蓝<紫<橙 · 当前分类 %s：%d 种（已解锁 %d 种）' % (TD_DIFFS[_didx2]['name'], TD_DIFFS[_didx2]['tier_text'], _rule['name'], _rule['desc'], _dcat, len(avail), len(avail_all))
+    if _dqs:
+        _rline += ' · 搜索「%s」命中 %d 种' % (_dqs, len(avail))
     cv.create_text(620, 634, text=_rline, fill='#8fd0a0', font=('Microsoft YaHei', 8))
     if T.get('deck_msg'):
         cv.create_text(620, 658, text=T['deck_msg'], fill='#ff9a8a', font=('Microsoft YaHei', 10, 'bold'))
@@ -13781,6 +13985,7 @@ def td_draw_deck(T):
         cv.create_text(81, 25, text='← 取消', fill='#dfe8f2', font=('Microsoft YaHei', 10, 'bold'))
     td_draw_cat_tabs(cv, _dcat, 744, 774, 24, 1216)
     td_draw_scrollbar(cv, _ms, _sc, 176, 592)
+    td_search_draw(cv, T, 'deck')
 
 
 def td_open_prestart(T, **kw):
@@ -13790,6 +13995,7 @@ def td_open_prestart(T, **kw):
     T['deck_cat'] = '全部'
     T['deck_scroll'] = 0
     T['deck_msg'] = None
+    T['deck_q'] = ''
     T['screen'] = 'deck'
     T['last'] = time.time()
     td_snd('click', 0.02)
@@ -14283,7 +14489,7 @@ def td_scroll_info(T):
         return ('synth_page', _pages - 1, 0, 1, 'synth')
     if scr == 'codex':
         if T.get('codex_tab', 0) == 1:
-            rows = (len(TD_ENEMY_ORDER) + 3) // 4
+            rows = (len(td_enemy_filtered(T)) + 3) // 4
             return ('enemy_scroll', max(0, rows * 334 - 640), 86, 710, 'codex')
         if not T.get('codex_sel'):
             rows = (len(td_codex_cards(T)) + 3) // 4
@@ -14375,6 +14581,9 @@ def td_codex_cards(T):
         _arr = [k for k in TD_CARDS_ORDER if td_cat_of(k) == _cat]
     else:
         _arr = list(TD_CARDS_ORDER)
+    _q = T.get('codex_q') or ''
+    if _q.strip():
+        _arr = [k for k in _arr if td_search_match(_q, td_fac_hay(k))]
     _pos = {k: i for i, k in enumerate(_arr)}
     _arr.sort(key=lambda k: (td_upgrade_rank(k), _pos.get(k, 0)))
     return _arr
@@ -15303,6 +15512,7 @@ def td_skill_full(kind, star):
 
 def td_draw_codex_detail(T):
     cv = T['cv']
+    td_search_sync(T, None)
     cv.delete('all')
     kind = T.get('codex_sel')
     D = TD_DEFS[kind]
@@ -15450,15 +15660,22 @@ def td_draw_codex(T):
                 cv.create_text(cx + 213, cy + 277, text='已满阶 ★5', fill='#ffe9a0', font=('Microsoft YaHei', 9, 'bold'))
             cv.create_text(cx + 16, cy + 270, anchor='w', text='持有 %s ×%d' % (TD_SHARD_SHORT[kind], _have), fill='#2a1f00', font=('Microsoft YaHei', 9, 'bold'))
             cv.create_text(cx + 16, cy + 286, anchor='w', text=('★ 可升级 · 每阶+22%' if _up else '每阶属性 +22%'), fill=('#8a4b00' if _up else '#22343f'), font=('Microsoft YaHei', 7, 'bold' if _up else 'normal'))
+        _cq = (T.get('codex_q') or '').strip()
+        if not _cards:
+            if _cq:
+                cv.create_text(620, 360, text='没有匹配「%s」的设施' % _cq, fill='#ffe27a', font=('Microsoft YaHei', 22, 'bold'))
+                cv.create_text(620, 404, text='可按设施名、分类、技能、大招、碎片名或编号搜索（多个关键字用空格分隔）· 点右上角 × 清空', fill='#9fc3f0', font=('Microsoft YaHei', 11))
+            else:
+                cv.create_text(620, 380, text='当前分类暂无设施', fill='#9fc3f0', font=('Microsoft YaHei', 18, 'bold'))
         cv.create_rectangle(0, 710, TD_W, TD_H, fill='#101822', outline='')
         td_draw_cat_tabs(cv, _cat, 716, 744, 24, 1196)
-        cv.create_text(620, 764, text='上下滑动 · 当前分类 %s：%d 种（共 %d 种设施）· 可升级设施优先置顶 · 强度 白<绿<蓝<紫<橙 · 点击卡片查看升阶详情与演示' % (_cat, len(_cards), len(TD_CARDS)), fill='#9fc3f0', font=('Microsoft YaHei', 8, 'bold'))
+        cv.create_text(620, 764, text='上下滑动 · 当前分类 %s：%d 种（共 %d 种设施）· 可升级设施优先置顶 · 强度 白<绿<蓝<紫<橙 · 点击卡片查看升阶详情与演示%s' % (_cat, len(_cards), len(TD_CARDS), ((' · 搜索「%s」命中 %d 种' % (_cq, len(_cards))) if _cq else ' · 右上角可搜索')), fill='#9fc3f0', font=('Microsoft YaHei', 8, 'bold'))
         _msg = T.get('codex_msg')
         if _msg:
             cv.create_text(620, 778, text=_msg[0], fill=_msg[1], font=('Microsoft YaHei', 9, 'bold'))
         td_draw_scrollbar(cv, _ms, _sc, 86, 710)
     else:
-        evs = list(TD_ENEMY_ORDER)
+        evs = td_enemy_filtered(T)
         _rows = (len(evs) + 3) // 4
         _ms = max(0, _rows * 334 - 640)
         _sc = max(0, min(_ms, int(T.get('enemy_scroll', 0) or 0)))
@@ -15504,8 +15721,15 @@ def td_draw_codex(T):
             cv.create_text(cx + 14, cy + 182, anchor='w', text=_st, fill='#ffd6cf', font=('Microsoft YaHei', 8, 'bold'))
             cv.create_text(cx + 14, cy + 201, anchor='w', text='每波血量 +13%%  ·  击倒概率掉经费%s' % ('  ·  第12关奖励' if False else ''), fill='#f4c64c', font=('Microsoft YaHei', 8))
             cv.create_text(cx + 14, cy + 220, anchor='nw', text=TD_ENEMY_DESC.get(et, ''), fill='#bfe4ff', font=('Microsoft YaHei', 8), width=256, justify='left')
+        _cq = (T.get('codex_q') or '').strip()
+        if not evs:
+            if _cq:
+                cv.create_text(620, 360, text='没有匹配「%s」的敌军' % _cq, fill='#ffe27a', font=('Microsoft YaHei', 22, 'bold'))
+                cv.create_text(620, 404, text='可按敌军名、类型标签（射击/治疗/自爆/光环/突进/重甲/特殊）或编号搜索 · 点右上角 × 清空', fill='#ffb3a8', font=('Microsoft YaHei', 11))
+            else:
+                cv.create_text(620, 380, text='暂无敌军情报', fill='#ffb3a8', font=('Microsoft YaHei', 18, 'bold'))
         cv.create_rectangle(0, 714, TD_W, TD_H, fill='#101822', outline='')
-        cv.create_text(620, 735, text='上下滑动浏览 · 共 %d 种敌军（含 10 种时空特殊敌军）· 射击/治疗/自爆/光环/暴怒/分裂/护盾各有应对' % len(evs), fill='#ffb3a8', font=('Microsoft YaHei', 10, 'bold'))
+        cv.create_text(620, 735, text='上下滑动浏览 · 共 %d 种敌军（含 10 种时空特殊敌军）· 射击/治疗/自爆/光环/暴怒/分裂/护盾各有应对%s' % (len(evs), ((' · 搜索「%s」命中 %d 种' % (_cq, len(evs))) if _cq else ' · 右上角可搜索')), fill='#ffb3a8', font=('Microsoft YaHei', 10, 'bold'))
         td_draw_scrollbar(cv, _ms, _sc, 86, 710)
     cv.create_rectangle(0, 0, TD_W, 84, fill='#101822', outline='')
     cv.create_rectangle(0, 0, TD_W, 74, fill='#0b1219', outline='')
@@ -15516,6 +15740,10 @@ def td_draw_codex(T):
     cv.create_text(730, 38, text='敌军情报', fill='#eafff6', font=('Microsoft YaHei', 12, 'bold'))
     cv.create_rectangle(1080, 19, 1210, 57, fill='#5a2a2a', outline='#a05050')
     cv.create_text(1145, 38, text='返回主页', fill='#ffd6cf', font=('Microsoft YaHei', 11, 'bold'))
+    if T.get('codex_tab', 0) == 0 and T.get('codex_sel'):
+        td_search_sync(T, None)
+    else:
+        td_search_draw(cv, T, 'codex')
 
 
 def td_press(T, x, y):
@@ -15712,6 +15940,8 @@ def td_click(T, x, y):
         return
     if scr == 'deck':
         td_ensure_prog()
+        if td_search_clear(T, x, y):
+            return
         if T.get('deck_from') == 'prestart' and 30 <= x <= 132 and 10 <= y <= 40:
             T['pending_start'] = None
             T['deck_from'] = None
@@ -15832,6 +16062,8 @@ def td_click(T, x, y):
             td_draw_home(T)
         return
     if scr == 'codex':
+        if td_search_clear(T, x, y):
+            return
         if T.get('codex_tab', 0) == 0 and T.get('codex_sel'):
             kind = T['codex_sel']
             if 56 <= x <= 496 and 620 <= y <= 706:
@@ -16190,6 +16422,8 @@ def td_tick():
         if not T['win'].winfo_exists():
             T['alive'] = False
             return
+        if T.get('screen', 'game') not in ('codex', 'deck'):
+            td_search_sync(T, None)
         if T.get('screen', 'game') == 'game':
             now = time.time()
             dt = min(0.06, max(0.0, now - T.get('last', now)))
@@ -16319,7 +16553,9 @@ def td_open():
                    'sel_level': td_world_unlocked(_wd0), 'gacha_res': [], 'gacha_msg': None, 'shop_msg': None,
                    'mode': 'main', 'dungeon': 0, 'dstage': 1, 'dung_sel': 0, 'dung_msg': None,
                    'deck_cat': '全部', 'codex_cat': '全部', 'synth_cat': '全部', 'synth_page': 0, 'synth_mode': 0,
-                   'pending_start': None, 'deck_from': None})
+                   'pending_start': None, 'deck_from': None, 'codex_q': '', 'deck_q': '', 'search_mode': None, 'search_lock': False,
+                   'search_ent': None, 'search_sv': None})
+        td_search_init(TD)
         _auto = td_load_battle(TD) if td_battle_has() else False
         if _auto:
             if not TD.get('job'):
