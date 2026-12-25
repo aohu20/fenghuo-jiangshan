@@ -1,19 +1,35 @@
 {
   "game": "fhjs",
-  "ver": "3.91",
+  "ver": "3.92",
   "date": "2026-12-25",
-  "notes": "327个防御设施全面翻新：300个新设施改为不重名未来风四字组合名（不再含简易/试验）；300种造型改为双模块结构轮廓（舰体轮廓30式×前部模块10式，不靠换色区分）；攻击改为10种拖尾×10种炮弹出膛造型并接入战斗；每设施五阶升阶技能文本与倍率/射速/射程参数全部独立；每设施大招名称/描述/倍率/持续/目标数全部独立；原始27设施中6个产出型大招重做命名与效果；图鉴详情文案缩短不溢出。",
-  "url": "https://github.com/aohu20/fenghuo-jiangshan/releases/download/v3.91/fenghuo_jiangshan.py",
+  "notes": "保留原始27个设施；全删旧300个并重做200个新设施（n000~n199），按六项标准不重样：名称不重名且无简易/试验后缀；造型为10种底盘×8种冠饰×5种侧翼附件+26类角色武器模块，200种几何轮廓互不重样、不靠换色；攻击为20种炮弹造型×20种拖尾且两两组合唯一；五阶升阶文本与伤害/射速/射程/溅射/光环/产出/治疗/召兵参数独立；大招名称/描述/倍率/持续/目标数全部独立；旧300设施与x键清理、旧存档自动迁移，战斗/图鉴/选卡/卡面/小图标统一新绘制，战斗绘制缓存优化保持帧率。",
+  "url": "https://github.com/aohu20/fenghuo-jiangshan/releases/download/v3.92/fenghuo_jiangshan.py",
   "mirrors": [
-    "https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@3.91/fenghuo_jiangshan.py",
+    "https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@3.92/fenghuo_jiangshan.py",
     "https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@main/fenghuo_jiangshan.py",
     "https://ghproxy.net/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py",
     "https://gh-proxy.com/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py",
     "https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py"
   ],
-  "sha256": "44001e76788e49b8c8146bcc992d1ad6f65afeee99cacdda5060eb77910ba7a2",
-  "size": 776660,
+  "sha256": "656a8b3f71d63b11f0000f81c7f6906cff12e87c819012ed02bb7ad26fa3a34e",
+  "size": 791116,
   "history": [
+    {
+      "game": "fhjs",
+      "ver": "3.91",
+      "date": "2026-12-25",
+      "notes": "327个防御设施全面翻新：300个新设施改为不重名未来风四字组合名（不再含简易/试验）；300种造型改为双模块结构轮廓（舰体轮廓30式×前部模块10式，不靠换色区分）；攻击改为10种拖尾×10种炮弹出膛造型并接入战斗；每设施五阶升阶技能文本与倍率/射速/射程参数全部独立；每设施大招名称/描述/倍率/持续/目标数全部独立；原始27设施中6个产出型大招重做命名与效果；图鉴详情文案缩短不溢出。",
+      "url": "https://github.com/aohu20/fenghuo-jiangshan/releases/download/v3.91/fenghuo_jiangshan.py",
+      "mirrors": [
+        "https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@3.91/fenghuo_jiangshan.py",
+        "https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@main/fenghuo_jiangshan.py",
+        "https://ghproxy.net/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py",
+        "https://gh-proxy.com/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py",
+        "https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py"
+      ],
+      "sha256": "44001e76788e49b8c8146bcc992d1ad6f65afeee99cacdda5060eb77910ba7a2",
+      "size": 776660
+    },
     {
       "game": "fhjs",
       "ver": "3.90",

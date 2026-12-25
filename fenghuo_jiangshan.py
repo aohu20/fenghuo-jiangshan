@@ -32,11 +32,11 @@ RIVER_Y0, RIVER_Y1 = 292, 388
 RIVER_BX0, RIVER_BX1 = 560, 730
 
 LEGION_CAP = 200
-VER = '3.91'
+VER = '3.92'
 UPDATE_TOPIC = 'fhjs-update-k9m2x7'
 UPDATE_MANIFEST_URL = 'https://ntfy.sh/' + UPDATE_TOPIC + '/json?poll=1&since=all'
 UPDATE_SOURCES = [
-    'https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@3.91/update.json',
+    'https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@3.92/update.json',
     'https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/update.json',
     'https://ghproxy.net/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/update.json',
     'https://gh-proxy.com/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/update.json',
@@ -2036,6 +2036,7 @@ def snapshot_state():
         'td_dung_prog': list(G.get('td_dung_prog') or [0] * len(TD_DUNGEONS)),
         'td_shards_by': {k: int(G.get('td_shards_by', {}).get(k, 0)) for k in TD_CARDS},
         'td_unlock_v2': int(G.get('td_unlock_v2', 0)),
+        'td_fac_rev': int(G.get('td_fac_rev', 0) or 0),
         'td_sfx': int(G.get('td_sfx', 1)),
         'td_dmgnum': int(G.get('td_dmgnum', 1)),
         'td_lite': int(G.get('td_lite', 0)),
@@ -2125,6 +2126,7 @@ def apply_state(st):
     if st.get('td_level'):
         G['td_level'] = dict(st['td_level'])
     G['td_unlock_v2'] = int(st.get('td_unlock_v2', 0))
+    G['td_fac_rev'] = int(st.get('td_fac_rev', 0) or 0)
     if isinstance(st.get('td_shards_by'), dict):
         G['td_shards_by'] = {k: max(0, int(st['td_shards_by'].get(k, 0))) for k in TD_CARDS}
         G['td_shards'] = sum(G['td_shards_by'].values())
@@ -8541,7 +8543,7 @@ def td_grant_world_reward(w=None, diff=None):
 
 
 def td_prog_need_ensure():
-    if (not G.get('td_unlock_v2')) or (not isinstance(G.get('td_level'), dict)) or len(G['td_level']) < len(TD_CARDS):
+    if (not G.get('td_unlock_v2')) or int(G.get('td_fac_rev', 0) or 0) != 2 or (not isinstance(G.get('td_level'), dict)) or len(G['td_level']) < len(TD_CARDS):
         return True
     if (not isinstance(G.get('td_shards_by'), dict)) or len(G['td_shards_by']) < len(TD_CARDS):
         return True
@@ -8573,6 +8575,27 @@ def td_ensure_prog():
     else:
         for k in TD_CARDS:
             G['td_level'].setdefault(k, 1 if (k not in TD_ORIG_SET or k in ('trap', 'onegun', 'depot')) else 0)
+    if int(G.get('td_fac_rev', 0) or 0) != 2:
+        _ks = set(TD_CARDS)
+        for _dn in ('td_level', 'td_shards_by', 'td_skins_by', 'td_skin_worn'):
+            _dd = G.get(_dn)
+            if isinstance(_dd, dict):
+                for _dk in list(_dd.keys()):
+                    if _dk not in _ks:
+                        _dd.pop(_dk, None)
+        for _nk in TD_CARDS:
+            G['td_level'].setdefault(_nk, 1)
+            G['td_shards_by'].setdefault(_nk, 0)
+        if not isinstance(G.get('td_skins_by'), dict):
+            G['td_skins_by'] = {}
+        if not isinstance(G.get('td_skin_worn'), dict):
+            G['td_skin_worn'] = {}
+        for _nk in TD_CARDS:
+            G['td_skins_by'].setdefault(_nk, 0)
+            G['td_skin_worn'].setdefault(_nk, 0)
+        G['td_deck'] = [k for k in (G.get('td_deck') or []) if k in _ks]
+        G['td_shards'] = sum(int(G['td_shards_by'].get(k, 0) or 0) for k in TD_CARDS)
+        G['td_fac_rev'] = 2
     _wp_old = G.get('td_prog', 1)
     _warr = G.get('td_world_prog')
     if not isinstance(_warr, list):
@@ -9416,7 +9439,8 @@ def td_build(T, col, row, kind):
     T.setdefault('cds', {})[kind] = TD_CARD_CD.get(kind, 3.0)
     td_snd('click', 0.05)
     td_fx(T, 'ring', x, y, '', 0.4, 40.0)
-    if star >= 4 and random.random() < 0.35:
+    _ap = float((TD_NEW_META.get(kind) or {}).get('auto_prob', 35.0))
+    if star >= 4 and random.random() < _ap / 100.0:
         if td_arch(kind) == 'trap':
             td_fx(T, 'text', x, y - 30, '★4 伺机引爆！', 1.0)
             td_trap_explode(T, T['defs'][-1], 1.0, True, '伺机引爆！')
@@ -9527,6 +9551,10 @@ def td_trap_explode(T, d, mult=1.0, consume=True, txt='陷阱引爆！'):
     _sks = float(_ske.get('slow', 0.0))
     dmg = D['dmg'] * sm * _skm * mult * td_world_blast_mul(T.get('world'))
     spl = D['splash'] * _skr
+    _mx = TD_NEW_META.get(kind) or {}
+    if _mx:
+        dmg *= 1.0 + max(0, st - 1) * float(_mx.get('sk_dmg', 0.0)) + (float(_mx.get('sk5_mul', 0.0)) if st >= 5 else 0.0)
+        spl *= 1.0 + max(0, st - 2) * float(_mx.get('sk_splash', 0.0)) + (float(_mx.get('sk5_splash', 0.0)) if st >= 5 else 0.0)
     if st >= 2:
         dmg *= 1.2
         spl *= 1.15
@@ -9569,6 +9597,10 @@ def td_onegun_fire(T, d, mult=1.0, consume=True, txt='重炮发射！'):
     _sks = float(_ske.get('slow', 0.0))
     dmg = D['dmg'] * sm * _skm * mult * td_world_blast_mul(T.get('world'))
     spl = D['splash'] * _skr
+    _mx = TD_NEW_META.get(kind) or {}
+    if _mx:
+        dmg *= 1.0 + max(0, st - 1) * float(_mx.get('sk_dmg', 0.0)) + (float(_mx.get('sk5_mul', 0.0)) if st >= 5 else 0.0)
+        spl *= 1.0 + max(0, st - 2) * float(_mx.get('sk_splash', 0.0)) + (float(_mx.get('sk5_splash', 0.0)) if st >= 5 else 0.0)
     if st >= 2:
         dmg *= 1.25
         spl *= 1.15
@@ -9836,9 +9868,16 @@ def td_shoot(T, d, tg, dmg_mult=1.0):
     _ak = td_arch(d['kind'])
     D = TD_DEFS[d['kind']]
     sm = td_star_mul(d['star']) * dmg_mult
+    _msh = TD_NEW_META.get(d['kind']) or {}
+    if _msh:
+        _mst = max(1, int(d['star']))
+        sm *= 1.0 + max(0, _mst - 1) * float(_msh.get('sk_dmg', 0.0) or 0.0) + (float(_msh.get('sk5_mul', 0.0) or 0.0) if _mst >= 5 else 0.0)
     rng = D['range'] if _ak in ('mg', 'mortar') else 999
     if D['splash'] > 0:
         spl = D['splash'] * (0.85 + 0.05 * d['star'])
+        _ms0 = TD_NEW_META.get(d.get('kind')) or {}
+        if _ms0:
+            spl *= 1.0 + max(0, int(d['star']) - 2) * float(_ms0.get('sk_splash', 0.0) or 0.0) + (float(_ms0.get('sk5_splash', 0.0) or 0.0) if int(d['star']) >= 5 else 0.0)
         if _ak == 'cannon' and d['star'] >= 5:
             spl *= 1.4
         if _ak == 'missile':
@@ -9923,6 +9962,9 @@ def td_prod_amount(T, d, use_boost=True, _so=None):
     P = D.get('prod') or {}
     st = max(1, int(d.get('star', 1) or 1))
     amt = float(P.get('gold', 0.0)) * td_prod_star_mul(st)
+    _pm = TD_NEW_META.get(kind) or {}
+    if _pm:
+        amt *= 1.0 + (float(_pm.get('sk3_mul', 0.0)) if st >= 3 else 0.0) + (float(_pm.get('sk5_mul', 0.0)) if st >= 5 else 0.0)
     _ske = td_skin_eff_fast(kind) if _so is None else _so
     amt *= 1.0 + float(_ske.get('prod', 0.0))
     _pk = td_arch(kind)
@@ -10228,6 +10270,9 @@ def td_update(T, dt):
                 if not near:
                     continue
                 _om = min(1.6, float(TD_DEFS.get(o['kind'], {}).get('fac_mul', 1.0) or 1.0))
+                _oam = TD_NEW_META.get(o['kind']) or {}
+                if _oam:
+                    _om *= 1.0 + (float(_oam.get('sk3_mul', 0.0)) if ost >= 3 else 0.0) + (float(_oam.get('sk5_mul', 0.0)) if ost >= 5 else 0.0)
                 n += (0.2 if ost < 2 else (0.3 if ost == 2 else (0.45 if ost < 5 else 0.5))) * _om
             n += _wa
             aura[d['id']] = 1.0 + n
@@ -10239,6 +10284,9 @@ def td_update(T, dt):
                 continue
             ost = o['star']
             _om = min(1.6, float(TD_DEFS.get(o['kind'], {}).get('fac_mul', 1.0) or 1.0))
+            _oam = TD_NEW_META.get(o['kind']) or {}
+            if _oam:
+                _om *= 1.0 + (float(_oam.get('sk3_mul', 0.0)) if ost >= 3 else 0.0) + (float(_oam.get('sk5_mul', 0.0)) if ost >= 5 else 0.0)
             amp = ((0.25 if ost < 2 else (0.30 if ost == 2 else 0.40))) * _om + _sa
             for d in T['defs']:
                 if d['id'] != o['id'] and abs(o['col'] - d['col']) <= 1 and abs(o['row'] - d['row']) <= 1:
@@ -10303,7 +10351,10 @@ def td_update(T, dt):
                 _fdmg = float(_mfd.get('sk_dmg', 0.0) or 0.0)
                 _fspd = float(_mfd.get('sk_spd', 0.0) or 0.0)
                 _frng = float(_mfd.get('sk_rng', 0.0) or 0.0)
-                _krng = D['range'] * (1.0 + float(_ske.get('range', 0.0)) + max(0, st - 1) * _frng)
+                _f5m = (float(_mfd.get('sk5_mul', 0.0) or 0.0) if st >= 5 else 0.0)
+                _f5s = (float(_mfd.get('sk5_spd', 0.0) or 0.0) if st >= 5 else 0.0)
+                _f5r = (float(_mfd.get('sk5_rng', 0.0) or 0.0) if st >= 5 else 0.0)
+                _krng = D['range'] * (1.0 + float(_ske.get('range', 0.0)) + max(0, st - 1) * _frng + _f5r)
                 cand = []
                 for e in T['enemies']:
                     if e.get('hp', 0) <= 0:
@@ -10317,8 +10368,8 @@ def td_update(T, dt):
                     tg = min(cand, key=lambda e: e['x'])
                     _ub = d.get('ult_buff', 0.0) > 0
                     _am = aura.get(d['id'], 1.0)
-                    _sm = td_star_mul(st) * _am * _skdm * (1.0 + max(0, st - 1) * _fdmg)
-                    _spd = (1.0 + spd_aura.get(d['id'], 0.0) + (1.5 if T.get('speed_boost_t', 0.0) > 0 else 0.0) + float(_ske.get('spd', 0.0)) + max(0, st - 1) * _fspd) * td_world_spd_mul(T.get('world'))
+                    _sm = td_star_mul(st) * _am * _skdm * (1.0 + max(0, st - 1) * _fdmg) * (1.0 + _f5m)
+                    _spd = (1.0 + spd_aura.get(d['id'], 0.0) + (1.5 if T.get('speed_boost_t', 0.0) > 0 else 0.0) + float(_ske.get('spd', 0.0)) + max(0, st - 1) * _fspd + _f5s) * td_world_spd_mul(T.get('world'))
                     _nk = _dk
                     d['flash'] = 0.08
                     d['shotn'] = d.get('shotn', 0) + 1
@@ -10507,10 +10558,16 @@ def td_update(T, dt):
             if len(mine) < maxs and d['sold_cd'] <= 0:
                 d['sold_cd'] = 2.6 if st >= 5 else 4.0
                 sm = td_star_mul(st) * (1.3 if st >= 2 else 1.0) * (1.5 if st >= 3 else 1.0) * (2.0 if st >= 5 else 1.0) * float(D.get('fac_mul', 1.0) or 1.0)
+                _bm = TD_NEW_META.get(d['kind']) or {}
+                if _bm:
+                    sm *= 1.0 + (float(_bm.get('sk3_mul', 0.0)) if st >= 3 else 0.0) + (float(_bm.get('sk5_mul', 0.0)) if st >= 5 else 0.0)
                 T['soldiers'].append({'src': d['id'], 'x': d['x'] + 26, 'y': d['y'] + 8, 'row': d['row'], 'hp': 42.0 * sm, 'maxhp': 42.0 * sm, 'dps': 8.0 * sm, 'cd': 0.0})
         elif _dk == 'hospital':
             _hf = float(D.get('fac_mul', 1.0) or 1.0)
             hr = 16.0 * td_star_mul(st) * (1.5 if st >= 2 else 1.0) * (1.6 if st >= 3 else 1.0) * (1.0 + float(td_skin_eff_fast(d['kind']).get('aura', 0.0))) * _hf
+            _hm = TD_NEW_META.get(d['kind']) or {}
+            if _hm:
+                hr *= 1.0 + (float(_hm.get('sk3_mul', 0.0)) if st >= 3 else 0.0) + (float(_hm.get('sk5_mul', 0.0)) if st >= 5 else 0.0)
             for o in T['defs']:
                 if o['id'] != d['id'] and math.hypot(o['x'] - d['x'], o['y'] - d['y']) <= TD_DEF_SHIELD_RANGE and o['hp'] < o['maxhp']:
                     o['hp'] = min(o['maxhp'], o['hp'] + hr * dt)
@@ -10991,61 +11048,12 @@ def td_col_mix(a, b, t):
         return a
 
 
-_TD_SIG_CACHE = {}
-
-
-def _td_sig_specs(kind):
-    _c = _TD_SIG_CACHE.get(kind)
-    if _c is not None:
-        return _c
-    _m = TD_NEW_META.get(kind)
-    if not _m:
-        return []
-    _idx = int(_m.get('idx', 0)) % 300
-    _ab = (_idx % 6) * 5 + ((_idx // 6) % 5)
-    _c3 = (_idx // 30) % 10
-    _s = []
-    _xa = float(_ab % 10) * 0.9
-    _ya = float(_ab // 10) * 1.2
-    _hpts = [-42, 6, -36 - _xa, -18, -20, -33 - _ya * 0.5, 8 + _xa, -37 - _ya, 31 + _ya * 0.4, -24, 40 + _xa * 0.5, -4, 30, 22, 12 - _xa, 27, -18, 24 - _ya * 0.4, -44 - _ya * 0.3, 12]
-    _s.append(('p',) + tuple(round(v, 1) for v in _hpts) + ('', 'ACC', 1))
-    if _c3 == 0:
-        _s.append(('p', 34, -14, 42, -8, 34, -2, 26, -8, 'ACC', 'OUT', 1))
-    elif _c3 == 1:
-        _s.append(('r', 28, -14, 40, -2, 'ALT', 'OUT', 1))
-    elif _c3 == 2:
-        _s.append(('l', 26, -12, 42, -4, 'HI', 3))
-    elif _c3 == 3:
-        _s.append(('o', 28, -14, 42, 0, 'DK', 'ACC', 1))
-    elif _c3 == 4:
-        _s.append(('p', 26, -12, 42, -8, 26, -4, 'ALT', 'OUT', 1))
-    elif _c3 == 5:
-        _s.append(('p', 24, -14, 30, -14, 30, -10, 42, -10, 42, -6, 30, -6, 30, -2, 24, -2, 'ACC', 'OUT', 1))
-    elif _c3 == 6:
-        _s.append(('p', 26, -14, 30, -8, 26, -2, 'HI', 'OUT', 1))
-    elif _c3 == 7:
-        _s.append(('o', 28, -15, 34, -9, 'ALT', 'OUT', 1))
-    elif _c3 == 8:
-        _s.append(('l', 30, -14, 30, -2, 'ACC', 3))
-    else:
-        _s.append(('p', 28, -14, 38, -14, 42, -8, 38, -2, 28, -2, 24, -8, 'DK', 'OUT', 1))
-    _TD_SIG_CACHE[kind] = _s
-    return _s
-
-
-def td_sig_prims(kind, alt, acc, mid, hi, dk, out):
-    _cm = {'ALT': alt, 'ACC': acc, 'MID': mid, 'HI': hi, 'DK': dk, 'OUT': out}
-    _o = []
-    for _p in _td_sig_specs(kind):
-        _t = _p[0]
-        if _t == 'p':
-            _pts = _p[1:-3]
-            _o.append(('p',) + tuple(_pts) + (_cm.get(_p[-3], _p[-3]), _cm.get(_p[-2], _p[-2]), _p[-1]))
-        elif _t == 'l':
-            _o.append(('l', _p[1], _p[2], _p[3], _p[4], _cm.get(_p[5], _p[5]), _p[6]))
-        else:
-            _o.append((_t, _p[1], _p[2], _p[3], _p[4], _cm.get(_p[5], _p[5]), _cm.get(_p[6], _p[6]), _p[7]))
-    return _o
+_TD_COMPACT_CACHE = {}
+_TD_NEW_GROUPS = {}
+_TD_LITE_CACHE = {}
+_TD_LITE_U = {}
+_TD_MICRO_U = {}
+_TD_MICRO_L = {}
 
 
 def td_draw_prim_list(cv, prims, x, y, s):
@@ -11060,21 +11068,17 @@ def td_draw_prim_list(cv, prims, x, y, s):
         elif _t == 'p':
             _q = []
             for _ci in range(1, len(_p) - 3, 2):
-                _q.append(x + _p[_ci] * s); _q.append(y + _p[_ci + 1] * s)
+                _q.append(x + _p[_ci] * s)
+                _q.append(y + _p[_ci + 1] * s)
             cv.create_polygon(_q, fill=_p[-3], outline=_p[-2], width=_p[-1])
-
-
-def td_sig_draw(cv, kind, x, y, s, alt, acc, mid, hi, dk, out):
-    td_draw_prim_list(cv, td_sig_prims(kind, alt, acc, mid, hi, dk, out), x, y, s)
 
 
 def td_draw_new_trail(cv, kind, qx, qy, px, py, sc=1.0):
     meta = TD_NEW_META.get(kind)
     if not meta:
         return
-    acc = meta['acc']
-    alt = meta['alt']
-    pat = int(meta.get('trail', 0)) % 10
+    acc = meta['acc']; alt = meta['alt']; hi = meta['hi']; out = meta['out']
+    pat = int(meta.get('trail', 0)) % 20
     dx, dy = px - qx, py - qy
     dd = math.hypot(dx, dy)
     if dd < 1.0:
@@ -11082,57 +11086,64 @@ def td_draw_new_trail(cv, kind, qx, qy, px, py, sc=1.0):
     ux, uy = dx / dd, dy / dd
     nx, ny = -uy, ux
     w = max(1, int(round(2.0 * sc)))
+    mx, my = qx + dx * 0.55, qy + dy * 0.55
+    a = 5.0 * sc
     if pat == 0:
-        for k, rr in ((0.25, 3.0), (0.55, 2.4), (0.85, 1.8)):
-            tx, ty = qx + dx * k, qy + dy * k
-            r = rr * sc
-            cv.create_oval(tx - r, ty - r, tx + r, ty + r, fill=acc, outline='')
+        x0, y0 = qx + dx * 0.72, qy + dy * 0.72
+        cv.create_line(x0, y0, px - ux * 3 * sc, py - uy * 3 * sc, fill=hi, width=max(1, w - 1), capstyle='round')
     elif pat == 1:
-        off = 4.0 * sc
-        for sg in (-1, 1):
-            cv.create_line(qx + nx * off * sg, qy + ny * off * sg, px + nx * off * sg, py + ny * off * sg, fill=acc, width=w, capstyle='round')
-            cv.create_line(qx + nx * (off + 2.2 * sc) * sg, qy + ny * (off + 2.2 * sc) * sg, px + nx * (off + 2.2 * sc) * sg, py + ny * (off + 2.2 * sc) * sg, fill=alt, width=1, capstyle='round')
+        cv.create_line(qx, qy, px, py, fill=acc, width=1, capstyle='round')
     elif pat == 2:
-        for k in (0.45, 0.78):
-            tx, ty = qx + dx * k, qy + dy * k
-            a = 5.0 * sc
-            cv.create_line(tx - ux * a + nx * a, ty - uy * a + ny * a, tx, ty, fill=acc, width=w, capstyle='round')
-            cv.create_line(tx - ux * a - nx * a, ty - uy * a - ny * a, tx, ty, fill=acc, width=w, capstyle='round')
+        cv.create_line(qx + dx * 0.2, qy + dy * 0.2, px, py, fill=alt, width=w + 2, capstyle='round')
     elif pat == 3:
-        for k in (0.35, 0.62, 0.88):
-            tx, ty = qx + dx * k, qy + dy * k
-            a = 4.5 * sc
-            for sg in (-1, 1):
-                cv.create_line(tx, ty, tx + nx * a * sg + ux * a * 0.5, ty + ny * a * sg + uy * a * 0.5, fill=(acc if sg > 0 else alt), width=w)
+        cv.create_oval(mx - a, my - a, mx + a, my + a, fill='', outline=acc, width=w)
     elif pat == 4:
-        for k, rr in ((0.35, 4.2), (0.72, 3.0)):
-            tx, ty = qx + dx * k, qy + dy * k
-            a = rr * sc
-            cv.create_polygon(tx, ty - a, tx + a, ty, tx, ty + a, tx - a, ty, fill='', outline=acc, width=w)
+        cv.create_polygon(mx, my - a, mx + a, my, mx, my + a, mx - a, my, fill=acc, outline='')
     elif pat == 5:
-        for i, k in enumerate((0.3, 0.55, 0.8)):
+        q = []
+        for k, off in ((0.35, a), (0.6, 0.0), (0.85, a)):
             tx, ty = qx + dx * k, qy + dy * k
-            off = (2.5 if i % 2 else -2.5) * sc
-            cv.create_line(tx + nx * off, ty + ny * off, tx + nx * off + ux * 5 * sc, ty + ny * off + uy * 5 * sc, fill=acc, width=w, capstyle='round')
+            q += [tx + nx * off, ty + ny * off]
+        cv.create_line(*q, fill=acc, width=w, capstyle='round', joinstyle='round')
     elif pat == 6:
-        for k in (0.4, 0.75):
+        q = []
+        for k, off in ((0.2, -a * 0.6), (0.45, a * 0.6), (0.7, -a * 0.6), (0.9, a * 0.4)):
             tx, ty = qx + dx * k, qy + dy * k
-            a = 4.0 * sc
-            cv.create_polygon(tx, ty - a, tx + a, ty, tx, ty + a, tx - a, ty, fill='', outline=alt, width=w)
+            q += [tx + nx * off, ty + ny * off]
+        cv.create_line(*q, fill=alt, width=w, capstyle='round', joinstyle='round')
     elif pat == 7:
-        for off in (-4.0, 0.0, 4.0):
-            cv.create_line(qx + nx * off * sc, qy + ny * off * sc, px + nx * off * sc, py + ny * off * sc, fill=(acc if off == 0 else alt), width=(w if off == 0 else 1), capstyle='round')
+        cv.create_polygon(mx - ux * a, my - uy * a, mx + nx * a * 0.85, my + ny * a * 0.85, mx - nx * a * 0.85, my - ny * a * 0.85, fill='', outline=alt, width=w)
     elif pat == 8:
-        for k in (0.45, 0.8):
-            tx, ty = qx + dx * k, qy + dy * k
-            a = 4.2 * sc
-            cv.create_line(tx - ux * a + nx * a, ty - uy * a + ny * a, tx, ty, fill=alt, width=w, capstyle='round')
-            cv.create_line(tx - ux * a - nx * a, ty - uy * a - ny * a, tx, ty, fill=acc, width=w, capstyle='round')
+        cv.create_rectangle(mx - a * 0.75, my - a * 0.75, mx + a * 0.75, my + a * 0.75, outline=acc, width=w)
+    elif pat == 9:
+        b = a * 0.38
+        cv.create_polygon(mx - b, my - a, mx + b, my - a, mx + b, my - b, mx + a, my - b, mx + a, my + b, mx + b, my + b, mx + b, my + a, mx - b, my + a, mx - b, my + b, mx - a, my + b, mx - a, my - b, mx - b, my - b, fill=acc, outline='')
+    elif pat == 10:
+        cv.create_polygon(px - ux * a * 2.2, py - uy * a * 2.2, px + nx * a * 0.55, py + ny * a * 0.55, px - nx * a * 0.55, py - ny * a * 0.55, fill=alt, outline='')
+    elif pat == 11:
+        cv.create_arc(mx - a, my - a, mx + a, my + a, start=35, extent=250, style='arc', outline=alt, width=w)
+    elif pat == 12:
+        cv.create_polygon(qx + dx * 0.25 + nx * a * 0.5, qy + dy * 0.25 + ny * a * 0.5, qx + dx * 0.85 + nx * a * 0.25, qy + dy * 0.85 + ny * a * 0.25, qx + dx * 0.85 - nx * a * 0.25, qy + dy * 0.85 - ny * a * 0.25, qx + dx * 0.25 - nx * a * 0.5, qy + dy * 0.25 - ny * a * 0.5, fill=alt, outline='')
+    elif pat == 13:
+        b = a * 0.75
+        cv.create_oval(mx - b + 2 * sc, my - b - 2 * sc, mx + b + 2 * sc, my + b - 2 * sc, fill='', outline=alt, width=w)
+    elif pat == 14:
+        cv.create_line(qx + dx * 0.3, qy + dy * 0.3, px, py, fill='#ffffff', width=1, capstyle='round')
+    elif pat == 15:
+        cv.create_oval(mx - 2.0 * sc, my - 2.0 * sc, mx + 2.0 * sc, my + 2.0 * sc, fill=hi, outline='')
+    elif pat == 16:
+        cv.create_line(qx + dx * 0.22, qy + dy * 0.22, px, py, fill=acc, width=w, dash=(4, 3))
+    elif pat == 17:
+        cv.create_polygon(mx, my - a * 0.7, mx + a * 0.9, my - a * 0.25, mx + a * 0.7, my + a * 0.65, mx - a * 0.65, my + a * 0.65, mx - a * 0.9, my - a * 0.2, fill='', outline=alt, width=w)
+    elif pat == 18:
+        q = []
+        for i in range(8):
+            aa = i * math.pi / 4.0
+            rr = a if i % 2 == 0 else a * 0.42
+            q += [mx + math.cos(aa) * rr, my + math.sin(aa) * rr]
+        cv.create_polygon(q, fill=acc, outline='')
     else:
-        for k in (0.4, 0.75):
-            tx, ty = qx + dx * k, qy + dy * k
-            a = 3.0 * sc
-            cv.create_rectangle(tx - a, ty - a, tx + a, ty + a, outline=acc, width=1)
+        cv.create_line(qx + dx * 0.15, qy + dy * 0.15, px - ux * 2 * sc, py - uy * 2 * sc, fill=alt, width=w + 2, capstyle='round')
     cv.create_oval(px - 2.2 * sc, py - 2.2 * sc, px + 2.2 * sc, py + 2.2 * sc, fill=alt, outline=acc, width=1)
 
 
@@ -11140,7 +11151,7 @@ def td_draw_new_shot(cv, kind, px, py, ux, uy, sc=1.0):
     meta = TD_NEW_META.get(kind)
     if not meta:
         return
-    st = int(meta.get('shot', 0)) % 10
+    st = int(meta.get('shot', 0)) % 20
     acc = meta['acc']; alt = meta['alt']; out = meta['out']; hi = meta['hi']; dk = meta['dk']
     dd = math.hypot(ux, uy)
     if dd < 0.001:
@@ -11151,519 +11162,491 @@ def td_draw_new_shot(cv, kind, px, py, ux, uy, sc=1.0):
     r = 6.0 * sc
 
     def _q(a, b):
-        return px + (ux * a + nx * b) * 1.0, py + (uy * a + ny * b) * 1.0
+        return px + (ux * a + nx * b) * sc, py + (uy * a + ny * b) * sc
 
+    def _poly(pts, fill, outline=None, w=1):
+        q = []
+        for a, b in pts:
+            x, y = _q(a, b); q += [x, y]
+        cv.create_polygon(q, fill=fill, outline=(outline or out), width=w)
+
+    def _line(pts, fill, w=2):
+        q = []
+        for a, b in pts:
+            x, y = _q(a, b); q += [x, y]
+        cv.create_line(*q, fill=fill, width=w, capstyle='round', joinstyle='round')
+
+    R = r
     if st == 0:
-        cv.create_oval(px - r, py - r, px + r, py + r, fill=hi, outline=out, width=1)
-        cv.create_oval(px - r * 0.4, py - r * 0.4, px + r * 0.4, py + r * 0.4, fill=acc, outline='')
+        cv.create_oval(px - R, py - R, px + R, py + R, fill=hi, outline=out, width=1)
+        cv.create_oval(px - R * 0.4, py - R * 0.4, px + R * 0.4, py + R * 0.4, fill=acc, outline='')
     elif st == 1:
-        _pts = []
-        for a, b in ((r * 1.35, 0), (0, r), (-r, 0), (0, -r)):
-            _x, _y = _q(a, b); _pts += [_x, _y]
-        cv.create_polygon(_pts, fill=acc, outline=out, width=1)
+        _poly([(R * 1.45, 0), (0, R), (-R, 0), (0, -R)], acc, out, 1)
+        _poly([(R * 0.7, 0), (0, R * 0.4), (-R * 0.3, 0), (0, -R * 0.4)], hi, acc, 1)
     elif st == 2:
-        _pts = []
-        for a, b in ((r * 1.55, 0), (-r * 0.75, r * 0.9), (-r * 0.25, 0), (-r * 0.75, -r * 0.9)):
-            _x, _y = _q(a, b); _pts += [_x, _y]
-        cv.create_polygon(_pts, fill=alt, outline=out, width=1)
+        _poly([(R * 1.6, 0), (-R * 0.8, R * 0.95), (-R * 0.25, 0), (-R * 0.8, -R * 0.95)], alt, out, 1)
+        _line([(-R * 1.3, 0), (-R * 0.5, 0)], acc, 2)
     elif st == 3:
-        cv.create_polygon(px - r * 0.8, py - r * 0.8, px + r * 0.8, py - r * 0.8, px + r * 0.8, py + r * 0.8, px - r * 0.8, py + r * 0.8, fill=alt, outline=out, width=1)
+        _poly([(R * 0.85, -R * 0.85), (R * 0.85, R * 0.85), (-R * 0.85, R * 0.85), (-R * 0.85, -R * 0.85)], alt, out, 1)
+        _poly([(R * 0.4, -R * 0.4), (R * 0.4, R * 0.4), (-R * 0.4, R * 0.4), (-R * 0.4, -R * 0.4)], hi, acc, 1)
     elif st == 4:
-        for a in (-r, 0.0, r):
-            _x, _y = _q(a, 0)
-            cv.create_oval(_x - 2.2 * sc, _y - 2.2 * sc, _x + 2.2 * sc, _y + 2.2 * sc, fill=(acc if a == 0 else alt), outline=out)
+        for b in (-R * 0.9, 0.0, R * 0.9):
+            x, y = _q(0, b)
+            cv.create_oval(x - R * 0.35, y - R * 0.35, x + R * 0.35, y + R * 0.35, fill=(acc if b == 0 else alt), outline=out, width=1)
     elif st == 5:
-        cv.create_line(px - nx * r, py - ny * r, px + nx * r, py + ny * r, fill=acc, width=max(1, int(round(2 * sc))), capstyle='round')
-        cv.create_line(px - ux * r, py - uy * r, px + ux * r, py + uy * r, fill=alt, width=max(1, int(round(sc))), capstyle='round')
+        _line([(-R * 1.1, 0), (R * 1.1, 0)], acc, 2)
+        _line([(0, -R * 1.1), (0, R * 1.1)], acc, 2)
+        cv.create_oval(px - R * 0.35, py - R * 0.35, px + R * 0.35, py + R * 0.35, fill=hi, outline=out, width=1)
     elif st == 6:
-        cv.create_oval(px - r, py - r, px + r, py + r, fill='', outline=acc, width=max(2, int(round(2 * sc))))
-        cv.create_oval(px - 1.8 * sc, py - 1.8 * sc, px + 1.8 * sc, py + 1.8 * sc, fill=alt, outline='')
+        cv.create_oval(px - R * 1.15, py - R * 1.15, px + R * 1.15, py + R * 1.15, fill='', outline=acc, width=2)
+        cv.create_oval(px - R * 0.35, py - R * 0.35, px + R * 0.35, py + R * 0.35, fill=hi, outline=out, width=1)
     elif st == 7:
-        for b in (-r * 0.8, r * 0.8):
-            _x1, _y1 = _q(r * 0.9, b)
-            _x2, _y2 = _q(-r * 0.5, b * 1.6)
-            _x3, _y3 = _q(-r * 0.2, b * 0.6)
-            cv.create_polygon(_x1, _y1, _x2, _y2, _x3, _y3, fill=alt, outline=out, width=1)
+        _poly([(R * 0.7, -R * 1.1), (R * 1.3, 0), (R * 0.7, 0), (-R * 0.4, 0)], alt, out, 1)
+        _poly([(-R * 0.2, R * 1.1), (-R * 0.2, 0), (R * 0.4, 0), (R * 1.2, 0)], acc, out, 1)
+        cv.create_oval(px - 2.5, py - 2.5, px + 2.5, py + 2.5, fill=hi, outline='')
     elif st == 8:
-        _pts = []
-        for a, b in ((r, 0), (r * 0.5, r * 0.85), (-r * 0.5, r * 0.85), (-r, 0), (-r * 0.5, -r * 0.85), (r * 0.5, -r * 0.85)):
-            _x, _y = _q(a, b); _pts += [_x, _y]
-        cv.create_polygon(_pts, fill=dk, outline=acc, width=1)
+        _poly([(R * 1.35, 0), (R * 0.65, R * 1.05), (-R * 0.7, R * 1.05), (-R * 1.1, 0), (-R * 0.7, -R * 1.05), (R * 0.65, -R * 1.05)], alt, out, 1)
+        cv.create_oval(px - R * 0.38, py - R * 0.38, px + R * 0.38, py + R * 0.38, fill=hi, outline=acc, width=1)
+    elif st == 9:
+        _line([(-R * 1.2, -R * 0.2), (-R * 0.4, R * 0.65), (R * 0.25, -R * 0.55), (R * 1.35, R * 0.25)], acc, 2)
+        x, y = _q(R * 1.25, R * 0.2)
+        cv.create_oval(x - 2.5, y - 2.5, x + 2.5, y + 2.5, fill=hi, outline=out, width=1)
+    elif st == 10:
+        cv.create_arc(px - R * 1.2, py - R * 1.2, px + R * 1.2, py + R * 1.2, start=30, extent=250, style='arc', outline=acc, width=3)
+        x, y = _q(R * 0.45, 0)
+        cv.create_oval(x - R * 0.32, y - R * 0.32, x + R * 0.32, y + R * 0.32, fill=hi, outline=out, width=1)
+    elif st == 11:
+        pts = []
+        for i in range(8):
+            aa = i * math.pi / 4.0 + 0.15
+            rr = R * (1.55 if i % 2 == 0 else 0.55)
+            pts.append((math.cos(aa) * rr, math.sin(aa) * rr))
+        _poly(pts, acc, out, 1)
+        cv.create_oval(px - R * 0.3, py - R * 0.3, px + R * 0.3, py + R * 0.3, fill=hi, outline='')
+    elif st == 12:
+        pts = []
+        for i in range(10):
+            aa = -math.pi / 2.0 + i * math.pi / 5.0
+            rr = R * (1.5 if i % 2 == 0 else 0.65)
+            pts.append((math.cos(aa) * rr, math.sin(aa) * rr))
+        _poly(pts, alt, out, 1)
+        cv.create_oval(px - R * 0.3, py - R * 0.3, px + R * 0.3, py + R * 0.3, fill=hi, outline='')
+    elif st == 13:
+        _poly([(R * 1.85, 0), (R * 0.65, R * 0.62), (-R * 0.85, R * 0.62), (-R * 0.85, -R * 0.62), (R * 0.65, -R * 0.62)], alt, out, 1)
+        _poly([(-R * 0.7, R * 0.62), (-R * 1.55, R * 1.15), (-R * 1.15, R * 0.25)], acc, out, 1)
+        _poly([(-R * 0.7, -R * 0.62), (-R * 1.55, -R * 1.15), (-R * 1.15, -R * 0.25)], acc, out, 1)
+        _line([(R * 0.55, 0), (R * 1.25, 0)], hi, 1)
+    elif st == 14:
+        _poly([(R * 1.8, 0), (-R * 0.8, R * 0.85), (-R * 0.25, 0), (-R * 0.8, -R * 0.85)], acc, out, 1)
+        _line([(0, 0), (R * 1.2, 0)], hi, 1)
+    elif st == 15:
+        for b in (-R * 0.62, R * 0.62):
+            _poly([(R * 1.0, b), (0, b + R * 0.42), (-R * 0.8, b), (0, b - R * 0.42)], (acc if b < 0 else alt), out, 1)
+    elif st == 16:
+        _poly([(R * 1.35, -R * 0.55), (R * 1.35, R * 0.55), (-R * 1.05, R * 0.55), (-R * 1.05, -R * 0.55)], alt, out, 1)
+        _line([(-R * 0.8, R * 0.2), (R * 1.1, R * 0.2)], hi, 2)
+        _line([(-R * 0.8, -R * 0.25), (R * 0.7, -R * 0.25)], acc, 1)
+    elif st == 17:
+        for aa in (0.0, math.pi / 2, math.pi, 3 * math.pi / 2):
+            _line([(math.cos(aa) * R * 0.55, math.sin(aa) * R * 0.55), (math.cos(aa) * R * 1.55, math.sin(aa) * R * 1.55)], acc, 2)
+        cv.create_oval(px - R * 0.45, py - R * 0.45, px + R * 0.45, py + R * 0.45, fill=hi, outline=out, width=1)
+    elif st == 18:
+        for aa in (0.0, math.pi / 2, math.pi, 3 * math.pi / 2):
+            _line([(math.cos(aa) * R * 0.4, math.sin(aa) * R * 0.4), (math.cos(aa + 0.7) * R * 1.5, math.sin(aa + 0.7) * R * 1.5)], (acc if aa < 2 else alt), 2)
+        cv.create_oval(px - R * 0.35, py - R * 0.35, px + R * 0.35, py + R * 0.35, fill=hi, outline=out, width=1)
     else:
-        _pts = []
-        for a, b in ((r * 1.3, 0), (0, r * 0.8), (-r * 0.3, 0), (0, -r * 0.8), (-r * 1.1, r * 0.4)):
-            _x, _y = _q(a, b); _pts += [_x, _y]
-        cv.create_line(*_pts, fill=acc, width=max(1, int(round(2 * sc))), capstyle='round', joinstyle='round')
+        for off, c in ((-R * 0.45, alt), (R * 0.45, acc)):
+            _poly([(R * 1.3, off), (R * 0.35, off + R * 0.55), (R * 0.35, off - R * 0.55)], c, out, 1)
+            _line([(-R * 0.6, off), (R * 0.25, off)], hi, 1)
 
 
-_TD_COMPACT_CACHE = {}
-
-
-def td_compact_prims(kind, flash=False, pal=None, level=1):
-    meta = TD_NEW_META.get(kind)
-    if meta is None:
-        return []
-    arch = TD_ARCH.get(kind, 'mg')
-    v = int(meta.get('v', 0))
-    ch = int(meta.get('chassis', 0)) % 5
-    tu = int(meta.get('turret', 0)) % 5
+def _td_new_pal(kind, flash=False, pal=None):
+    m = TD_NEW_META.get(kind)
+    if not m:
+        return None
     if pal is None:
         if flash:
-            col = '#fff3c4'; out = meta['out']; acc = meta['acc']; alt = meta['alt']
-            hi = td_col_mix(col, '#ffffff', 0.58); dk = td_col_mix(col, out, 0.55); mid = td_col_mix(col, out, 0.25)
-        else:
-            col = meta['col']; out = meta['out']; acc = meta['acc']; alt = meta['alt']
-            hi = meta['hi']; dk = meta['dk']; mid = meta['mid']
-    else:
-        col, out, acc = pal
-        alt = td_col_mix(acc, '#ffffff', 0.35)
-        hi = td_col_mix(col, '#ffffff', 0.58); dk = td_col_mix(col, out, 0.55); mid = td_col_mix(col, out, 0.25)
-    if level >= 2:
-        Q = []
-        def r2(a, b, c, d, fill, outline=None, w=1):
-            Q.append(('r', a, b, c, d, fill, outline or out, w))
-        def o2(a, b, c, d, fill, outline=None, w=1):
-            Q.append(('o', a, b, c, d, fill, outline or out, w))
-        def l2(a, b, c, d, fill, w=2):
-            Q.append(('l', a, b, c, d, fill, w))
-        def g2(pts, fill, outline=None, w=1):
-            q = ['p']
-            for px, py in pts:
-                q += [px, py]
-            q += [fill, outline or out, w]
-            Q.append(tuple(q))
-        o2(-30, 14, 30, 25, '#12251c', '#12251c', 1)
-        if ch == 0:
-            r2(-29, 7, 29, 22, col, out, 2)
-        elif ch == 1:
-            g2([(-27, 8), (-35, 15), (-27, 22), (27, 22), (35, 15), (27, 8)], col, out, 2)
-        elif ch == 2:
-            g2([(-34, 11), (-16, 11), (-16, 15), (-6, 15), (-6, 11), (6, 11), (6, 15), (16, 15), (16, 11), (34, 11), (34, 22), (16, 22), (16, 18), (6, 18), (6, 22), (-6, 22), (-6, 18), (-16, 18), (-16, 22), (-34, 22)], mid, out, 2)
-        elif ch == 3:
-            g2([(-32, 10), (32, 10), (36, 16), (32, 22), (-32, 22), (-36, 16)], col, out, 2)
-        else:
-            g2([(-22, 9), (-40, 4), (-32, 17), (-18, 22), (18, 22), (32, 17), (40, 4), (22, 9)], col, out, 2)
-        if arch in ('wall', 'bunker'):
-            g2([(-22, 8), (-16, -6), (-8, -16), (8, -16), (16, -6), (22, 8)], alt, out, 2)
-            o2(-3, -11, 3, -5, acc, out, 1)
-        elif arch in ('barracks', 'watch'):
-            g2([(-22, 8), (0, -22), (22, 8)], col, out, 2)
-            l2(0, -21, 0, -34, acc, 2)
-        elif arch == 'hospital':
-            r2(-19, -9, 19, 8, col, out, 2)
-            l2(0, -7, 0, 6, '#ffffff', 3); l2(-6, 0, 6, 0, '#ffffff', 3)
-        elif arch == 'signal':
-            l2(0, 8, 0, -18, hi, 2); o2(-11, -28, 11, -12, alt, out, 2)
-        elif arch in ('depot', 'oilfield', 'factory', 'exchange', 'armory', 'treasury'):
-            r2(-16, -10, 16, 8, alt, out, 2); o2(-4, -6, 4, 2, acc, out, 1)
-        elif tu == 0:
-            r2(-13, -5, 13, 7, col, out, 2); l2(6, 0, 26 + v % 4, -2, acc, 3)
-        elif tu == 1:
-            o2(-12, -7, 10, 9, col, out, 2); l2(5, 1, 30, -7, acc, 3)
-        elif tu == 2:
-            g2([(-15, 7), (-9, -9), (9, -9), (15, 7)], col, out, 2); l2(2, -2, 28, -10, acc, 3)
-        elif tu == 3:
-            o2(-10, -2, 10, 10, col, out, 2); l2(0, -1, 0, -23, acc, 3)
-        else:
-            g2([(-12, 2), (0, -12), (12, 2), (0, 10)], col, out, 2); l2(8, 0, 28 + v % 3, -4, acc, 3)
-        o2(18, 10, 30, 22, out, acc, 1)
-        Q.extend(td_sig_prims(kind, alt, acc, mid, hi, dk, out))
-        return Q
+            col = '#fff3c4'; out = m['out']; acc = m['acc']; alt = m['alt']
+            return {'col': col, 'acc': acc, 'alt': alt, 'out': out, 'mi': td_col_mix(col, out, 0.25),
+                    'dk': td_col_mix(col, out, 0.55), 'hi': td_col_mix(col, '#ffffff', 0.58)}
+        return {'col': m['col'], 'acc': m['acc'], 'alt': m['alt'], 'out': m['out'], 'mi': m['mid'], 'dk': m['dk'], 'hi': m['hi']}
+    col = pal[0]; out = pal[1] or m['out']; acc = pal[2] or m['acc']
+    alt = pal[3] if len(pal) > 3 and pal[3] else td_col_mix(acc, '#ffffff', 0.35)
+    return {'col': col, 'acc': acc, 'alt': alt, 'out': out, 'mi': td_col_mix(col, out, 0.30),
+            'dk': td_col_mix(col, out, 0.58), 'hi': td_col_mix(col, '#ffffff', 0.58)}
+
+
+def _td_new_prims(kind, flash=False, pal=None, level=2):
+    ck = (kind, bool(flash), pal if pal is None or isinstance(pal, tuple) else tuple(pal), int(level))
+    _c = _TD_COMPACT_CACHE.get(ck)
+    if _c is not None:
+        return _c
+    m = TD_NEW_META.get(kind)
+    if not m:
+        return []
+    C = _td_new_pal(kind, flash, pal)
+    col, mid, dk, hi, acc, alt, out = C['col'], C['mi'], C['dk'], C['hi'], C['acc'], C['alt'], C['out']
+    bp = int(m.get('bp', int(m.get('idx', 0)) % 10)) % 10
+    cr = int(m.get('cr', (int(m.get('idx', 0)) // 10) % 8)) % 8
+    sd = int(m.get('sd', (int(m.get('idx', 0)) // 80) % 5)) % 5
+    arch = TD_ARCH.get(kind, 'mg')
     P = []
-    def R(a, b, c, d, fill, outline=None, w=1):
-        P.append(('r', a, b, c, d, fill, outline or out, w))
-    def O(a, b, c, d, fill, outline=None, w=1):
-        P.append(('o', a, b, c, d, fill, outline or out, w))
+    def R(a, b, c, d, fill, ol=None, w=1):
+        P.append(('r', a, b, c, d, fill, ol or out, w))
+    def O(a, b, c, d, fill, ol=None, w=1):
+        P.append(('o', a, b, c, d, fill, ol or out, w))
     def L(a, b, c, d, fill, w=2):
         P.append(('l', a, b, c, d, fill, w))
-    def G(pts, fill, outline=None, w=1):
+    def G(pts, fill, ol=None, w=1):
         q = ['p']
         for px, py in pts:
             q += [px, py]
-        q += [fill, outline or out, w]
+        q += [fill, ol or out, w]
         P.append(tuple(q))
-    O(-30, 14, 30, 25, '#12251c', '#12251c', 1)
-    if ch == 0:
-        R(-29, 7, 29, 22, mid, out, 2); L(-21, 11, 21, 11, hi, 2)
-    elif ch == 1:
-        G([(-27, 8), (-35, 15), (-27, 22), (27, 22), (35, 15), (27, 8)], mid, out, 2); L(-18, 14, 18, 14, hi, 2)
-    elif ch == 2:
-        O(-34, 10, -16, 23, mid, out, 2); O(16, 10, 34, 23, mid, out, 2); R(-16, 12, 16, 22, dk, out, 1)
-    elif ch == 3:
-        R(-32, 9, 32, 23, mid, out, 2); L(-24, 16, 24, 16, hi, 2)
+    O(-30, 17, 30, 26, '#0d1a14', '#0d1a14', 1)
+    # ---- body plans: 10 distinct multi-part silhouettes ----
+    if bp == 0:
+        R(-26, 11, 26, 23, dk, out, 2)
+        for wx in (-18, -6, 6, 18):
+            O(wx - 4, 13, wx + 4, 21, mid, out, 1)
+            O(wx - 1.5, 16, wx + 1.5, 19, acc, out, 1)
+        G([(-23, 10), (-16, -2), (16, -2), (24, 10)], mid, out, 2)
+        L(-15, -2, 17, -2, hi, 1)
+    elif bp == 1:
+        O(-31, 6, 31, 21, mid, out, 2)
+        O(-20, 10, 20, 17, dk, out, 1)
+        G([(-19, 8), (-10, -5), (11, -5), (21, 8)], col, out, 2)
+        L(-10, -5, 11, -5, hi, 1)
+        O(-9, 21, -2, 26, acc, out, 1)
+        O(2, 21, 9, 26, acc, out, 1)
+    elif bp == 2:
+        L(-14, 6, -26, 24, out, 4); L(-14, 6, -26, 24, hi, 1)
+        L(14, 6, 26, 24, out, 4); L(14, 6, 26, 24, hi, 1)
+        L(0, 8, 0, 25, out, 4); L(0, 8, 0, 25, hi, 1)
+        G([(-27, 24), (-20, 21), (-18, 25)], acc, out, 1)
+        G([(27, 24), (20, 21), (18, 25)], acc, out, 1)
+        O(-18, -3, 18, 12, mid, out, 2)
+        O(-5, 1, 5, 10, col, out, 1)
+        L(-12, 1, 12, 1, hi, 1)
+    elif bp == 3:
+        O(-32, -1, -9, 18, mid, out, 2)
+        O(9, -1, 32, 18, mid, out, 2)
+        R(-14, 4, 14, 14, col, out, 2)
+        L(-9, 9, 9, 9, hi, 1)
+        L(-22, 4, -14, 4, acc, 2); L(14, 4, 22, 4, acc, 2)
+        O(-27, 7, -22, 13, acc, out, 1); O(22, 7, 27, 13, acc, out, 1)
+    elif bp == 4:
+        G([(-35, 3), (-20, -10), (0, 8), (20, -10), (35, 3), (21, 16), (-21, 16)], mid, out, 2)
+        G([(-21, 4), (-10, -3), (0, 10), (10, -3), (21, 4), (12, 11), (-12, 11)], dk, out, 1)
+        O(-12, -3, 12, 12, col, out, 2)
+        L(-10, 4, 10, 4, hi, 1)
+        G([(-6, -1), (0, -13), (6, -1)], alt, out, 1)
+    elif bp == 5:
+        G([(-27, 17), (-9, -8), (14, -6), (33, 8), (14, 20), (-18, 20)], mid, out, 2)
+        G([(-10, -1), (8, 1), (11, 7), (-11, 8)], alt, out, 1)
+        G([(-27, 17), (-34, 11), (-22, 12)], dk, out, 1)
+        G([(-18, 20), (-24, 26), (-8, 20)], dk, out, 1)
+        L(-6, 1, 10, 2, hi, 1)
+    elif bp == 6:
+        G([(0, -28), (-14, -8), (-20, 17), (14, 17), (20, -2), (8, -15)], col, out, 2)
+        G([(1, -19), (-7, 1), (-4, 15), (7, 12), (10, -4)], alt, out, 1)
+        L(1, -19, 1, 12, hi, 1)
+        O(-26, 15, 26, 23, '', acc, 2)
+    elif bp == 7:
+        O(-28, -8, 28, 24, '', acc, 3)
+        O(-19, -1, 19, 17, '', out, 1)
+        O(-12, 2, 12, 16, col, out, 2)
+        O(-5, 6, 5, 12, alt, out, 1)
+        O(-29, 5, -23, 11, alt, out, 1); O(23, 5, 29, 11, alt, out, 1)
+        O(-4, -11, 4, -5, alt, out, 1); O(-4, 21, 4, 27, alt, out, 1)
+    elif bp == 8:
+        G([(-26, 2), (-18, -12), (18, -12), (27, 2), (18, 19), (-18, 19)], mid, out, 2)
+        G([(-15, 0), (-9, -5), (9, -5), (15, 0), (9, 10), (-9, 10)], col, out, 1)
+        L(-19, -3, -9, -3, hi, 1); L(9, -3, 19, -3, hi, 1)
+        O(-4, 2, 4, 8, alt, out, 1)
     else:
-        G([(-22, 8), (-40, 3), (-32, 17), (-18, 22), (18, 22), (32, 17), (40, 3), (22, 8)], mid, out, 2); L(-14, 15, 14, 15, hi, 2)
-    if arch in ('wall', 'bunker'):
-        R(-22, -8, 22, 8, alt, out, 2); R(-8, -19, 8, -1, col, out, 1); O(-3, -13, 3, -7, acc, out, 1)
-    elif arch in ('barracks', 'watch'):
-        G([(-22, 8), (0, -22), (22, 8)], col, out, 2); L(0, -21, 0, -34, hi, 2); G([(0, -34), (14, -29), (0, -24)], acc, out, 1)
+        G([(-19, -2), (-31, -23), (-12, -8)], mid, out, 2)
+        G([(19, -2), (31, -23), (12, -8)], mid, out, 2)
+        L(-28, -19, -16, -4, acc, 1); L(28, -19, 16, -4, acc, 1)
+        R(-22, 4, 22, 14, col, out, 2)
+        O(-8, 0, 8, 11, alt, out, 1)
+        L(-14, 24, -14, 14, out, 3); L(14, 24, 14, 14, out, 3)
+        L(-24, 24, -4, 24, hi, 2); L(4, 24, 24, 24, hi, 2)
+    _g1 = len(P)
+    # ---- side modules: 5 structural variants ----
+    if sd == 0:
+        G([(-24, 4), (-38, -1), (-31, 13)], alt, out, 2)
+        G([(24, 4), (38, -1), (31, 13)], alt, out, 2)
+        L(-35, 2, -27, 8, hi, 1); L(35, 2, 27, 8, hi, 1)
+    elif sd == 1:
+        for sx in (-28, 28):
+            O(sx - 4, -4, sx + 4, 2, acc, out, 1)
+            O(sx - 4, 2, sx + 4, 8, alt, out, 1)
+            L(sx, -4, sx, -10, hi, 1)
+            O(sx - 2, -15, sx + 2, -11, acc, out, 1)
+    elif sd == 2:
+        G([(-25, 7), (-37, -6), (-29, -2), (-22, 2)], col, out, 2)
+        G([(25, 7), (37, -6), (29, -2), (22, 2)], col, out, 2)
+        O(-33, -6, -29, -2, acc, out, 1); O(29, -6, 33, -2, acc, out, 1)
+    elif sd == 3:
+        R(-35, 8, -27, 18, dk, out, 2); R(27, 8, 35, 18, dk, out, 2)
+        L(-34, 18, -29, 24, acc, 2); L(29, 18, 34, 24, acc, 2)
+        O(-33, 9, -29, 13, alt, out, 1); O(29, 9, 33, 13, alt, out, 1)
+    else:
+        G([(-18, 17), (-30, 27), (-10, 22)], alt, out, 2)
+        G([(18, 17), (30, 27), (10, 22)], alt, out, 2)
+        L(-25, 24, -14, 20, hi, 1); L(25, 24, 14, 20, hi, 1)
+    _g2 = len(P)
+    # ---- role weapon / core motif ----
+    if arch == 'mg':
+        G([(2, 3), (12, 3), (12, 11), (2, 11)], dk, out, 2)
+        L(12, -1, 34, -2, acc, 2); L(12, 2, 36, 1, hi, 2); L(12, 5, 34, 5, acc, 2)
+        O(32, -4, 36, 0, alt, out, 1); O(34, -1, 38, 3, alt, out, 1); O(32, 3, 36, 7, alt, out, 1)
+    elif arch == 'minigun':
+        O(6, 1, 18, 13, dk, out, 2); O(9, 4, 15, 10, alt, out, 1)
+        for k in (-3, -1, 1, 3):
+            L(14, 7 + k, 35, 5 + k * 1.5, out, 3); L(14, 7 + k, 35, 5 + k * 1.5, hi, 1)
+        O(35, 1, 41, 10, acc, out, 1)
+    elif arch == 'mortar':
+        O(0, 8, 20, 21, dk, out, 2)
+        L(7, 9, 24, -17, out, 7); L(7, 9, 24, -17, hi, 3)
+        O(20, -23, 30, -14, alt, out, 2); O(23, -20, 27, -16, acc, out, 1)
+        L(-3, 18, -15, 27, out, 2); L(22, 18, 34, 27, out, 2)
+    elif arch == 'cannon':
+        R(0, 2, 14, 14, dk, out, 2)
+        L(12, 8, 37, 2, out, 7); L(12, 8, 37, 2, hi, 3)
+        R(32, -3, 42, 7, alt, out, 2); O(-6, 7, -2, 13, acc, out, 1)
+    elif arch == 'artillery':
+        R(2, -6, 16, 12, mid, out, 2)
+        for k in (-3, 0, 3):
+            L(15, 3 + k, 36, -5 + k * 2.2, out, 3); L(15, 3 + k, 36, -5 + k * 2.2, acc, 1)
+            O(34, -8 + k * 2.2, 39, -3 + k * 2.2, alt, out, 1)
+    elif arch == 'missile':
+        R(4, -4, 20, 14, dk, out, 2)
+        for ox in (9, 15):
+            R(ox - 2, -18, ox + 2, 4, alt, out, 1)
+            G([(ox - 2, -18), (ox, -24), (ox + 2, -18)], acc, out, 1)
+        L(-2, 12, 26, 12, hi, 2)
+    elif arch == 'minefield':
+        O(-24, 14, -14, 22, acc, out, 1)
+        O(-4, 16, 6, 24, alt, out, 1)
+        O(14, 13, 24, 21, acc, out, 1)
+        L(6, 14, 6, -8, hi, 2); O(2, -13, 10, -5, alt, out, 1)
+        L(-8, 18, -9, 12, hi, 1)
+    elif arch == 'drone':
+        O(14, -8, 24, 2, alt, out, 2)
+        L(10, -2, 2, 4, hi, 1); L(28, -2, 36, 4, hi, 1)
+        O(1, 1, 6, 6, acc, out, 1); O(34, 1, 39, 6, acc, out, 1)
+        O(16, 10, 22, 16, acc, out, 1)
+    elif arch == 'sniper':
+        L(4, 2, 39, -5, out, 3); L(4, 2, 39, -5, hi, 1)
+        O(8, -8, 18, 0, alt, out, 2); O(11, -5, 15, -1, acc, out, 1)
+        R(-2, 4, 8, 12, dk, out, 1); L(-2, 10, -12, 17, out, 2)
+    elif arch == 'laser':
+        G([(12, -17), (24, -8), (19, 4), (8, 3)], alt, out, 2)
+        L(10, 0, 24, -4, hi, 1); L(22, -4, 38, -7, acc, 2)
+        O(20, -10, 25, -5, hi, out, 1); R(0, 4, 12, 12, dk, out, 1)
+    elif arch == 'icetower':
+        G([(4, 10), (4, -12), (9, -12), (9, 10)], alt, out, 1)
+        G([(12, 10), (12, -19), (17, -19), (17, 10)], col, out, 1)
+        G([(20, 10), (20, -8), (25, -8), (25, 10)], alt, out, 1)
+        L(8, -12, 8, -20, hi, 1); L(16, -19, 16, -27, hi, 1)
+        O(-2, 9, 26, 15, acc, out, 1)
+    elif arch == 'tesla':
+        for yy in (8, 2, -4):
+            O(10, yy - 3, 26, yy + 2, mid, out, 1)
+        L(18, -4, 18, -18, hi, 2); O(13, -25, 23, -15, acc, out, 2)
+        L(22, -18, 34, -10, alt, 2); L(22, -14, 32, -2, alt, 2)
+        L(0, 10, 8, 4, out, 2)
+    elif arch == 'barracks':
+        R(4, 0, 22, 12, mid, out, 2)
+        G([(3, 0), (13, -9), (23, 0)], alt, out, 2)
+        R(10, 5, 16, 12, dk, out, 1)
+        L(22, 10, 22, -18, hi, 2); G([(22, -18), (36, -14), (22, -9)], acc, out, 1)
+    elif arch == 'watch':
+        L(4, 6, 14, -4, out, 3); L(4, 6, 14, -4, hi, 1)
+        L(14, -4, 36, -16, out, 4); L(14, -4, 36, -16, hi, 2)
+        O(33, -20, 39, -12, alt, out, 2); O(13, -5, 19, 1, acc, out, 1)
+        L(10, 9, 10, 22, out, 2)
+    elif arch == 'bunker':
+        G([(2, 12), (6, 0), (16, -4), (26, 0), (30, 12)], mid, out, 2)
+        R(8, 4, 24, 7, dk, out, 1)
+        L(16, 5, 38, 2, out, 3); L(16, 5, 38, 2, hi, 1)
+        O(4, 9, 8, 13, acc, out, 1); O(24, 9, 28, 13, acc, out, 1)
     elif arch == 'hospital':
-        R(-20, -8, 20, 8, col, out, 2); L(0, -6, 0, 6, '#ffffff', 3); L(-7, 0, 7, 0, '#ffffff', 3)
+        R(4, -5, 24, 12, alt, out, 2)
+        L(14, -2, 14, 9, '#ffffff', 3); L(9, 3, 19, 3, '#ffffff', 3)
+        L(24, 3, 36, 0, acc, 2); O(33, -3, 39, 3, alt, out, 1)
     elif arch == 'signal':
-        L(0, 8, 0, -16, hi, 2); O(-12, -28, 12, -12, alt, out, 2); L(-14, -34, -8, -30, acc, 2)
-    elif arch in ('depot', 'oilfield', 'factory', 'exchange', 'armory', 'treasury'):
-        R(-16, -10, 16, 8, alt, out, 2); L(-16, -3, 16, -3, out, 1); O(-5, -8, 5, 0, acc, out, 1)
-    elif tu == 0:
-        R(-13, -5, 13, 7, col, out, 2); L(6, 0, 25 + v % 4, -2, out, 4); O(22 + v % 4, -5, 29 + v % 4, 1, acc, out, 1)
-    elif tu == 1:
-        O(-12, -7, 10, 9, col, out, 2); L(5, 1, 30, -7, out, 4); O(26, -11, 34, -4, acc, out, 1)
-    elif tu == 2:
-        G([(-15, 7), (-9, -9), (9, -9), (15, 7)], col, out, 2); L(2, -2, 28, -10, out, 3); O(24, -14, 31, -7, acc, out, 1)
-    elif tu == 3:
-        O(-10, -2, 10, 10, col, out, 2); L(0, -1, 0, -22, hi, 2); O(-5, -29, 5, -19, acc, out, 2)
+        L(20, 10, 20, -16, hi, 2); O(13, -25, 27, -13, alt, out, 2)
+        L(20, -19, 25, -22, '#ffffff', 1)
+        L(26, 10, 36, -4, acc, 1); O(34, -7, 39, -2, acc, out, 1)
+        R(4, 8, 14, 14, dk, out, 1)
+    elif arch == 'depot':
+        R(6, 2, 16, 12, alt, out, 2); R(16, 5, 26, 13, mid, out, 2)
+        R(8, -6, 18, 2, col, out, 2); L(11, -2, 15, -2, hi, 1)
+        L(19, 9, 23, 9, acc, 1)
+    elif arch == 'oilfield':
+        G([(4, 14), (14, -14), (24, 14)], mid, out, 2)
+        L(9, 6, 19, 6, hi, 1); L(11, -2, 17, -2, hi, 1)
+        L(14, -14, 30, -2, hi, 2); G([(30, -2), (37, -2), (37, 5)], acc, out, 1)
+        L(15, 8, 36, 12, out, 2)
+    elif arch == 'factory':
+        R(4, 2, 24, 12, mid, out, 2)
+        G([(4, 2), (10, -6), (16, 2)], alt, out, 1)
+        R(20, -18, 26, 2, dk, out, 2)
+        O(20, -24, 28, -16, acc, out, 1)
+        O(26, 8, 34, 16, alt, out, 2); O(30, 12, 36, 18, acc, out, 1)
+        L(8, 7, 18, 7, hi, 1)
+    elif arch == 'exchange':
+        L(4, 10, 28, 0, acc, 2); G([(28, 0), (20, -2), (24, 5)], alt, out, 1)
+        L(6, 2, 30, -8, acc, 2); G([(30, -8), (22, -10), (26, -3)], alt, out, 1)
+        O(10, 8, 20, 18, alt, out, 2); R(13, 11, 17, 15, acc, out, 1)
+    elif arch == 'armory':
+        O(8, -2, 24, 14, mid, out, 2)
+        O(13, 3, 19, 9, dk, out, 1)
+        for gx, gy in ((16, 0), (16, 12), (10, 6), (22, 6)):
+            O(gx - 2, gy - 2, gx + 2, gy + 2, acc, out, 1)
+        L(26, 12, 34, 2, hi, 2); O(32, 0, 36, 4, alt, out, 1)
+    elif arch == 'treasury':
+        O(12, -2, 26, 12, mid, out, 2)
+        O(16, 2, 22, 8, alt, out, 1); R(18, 4, 20, 6, out, out, 1)
+        L(4, 10, 12, 10, acc, 2); L(26, 10, 34, 10, acc, 2)
+        O(28, 2, 36, 10, alt, out, 2)
+    elif arch == 'trap':
+        O(-22, 12, -14, 20, acc, out, 1)
+        O(-6, 14, 4, 22, alt, out, 1)
+        O(10, 12, 18, 20, acc, out, 1)
+        G([(-2, 14), (-2, 0), (2, 0), (2, 14)], alt, out, 1)
+        L(0, 0, 0, -10, hi, 2); O(-3, -14, 3, -8, acc, out, 1)
+    elif arch == 'onegun':
+        R(-2, 2, 10, 14, dk, out, 2)
+        L(8, 8, 36, -8, out, 7); L(8, 8, 36, -8, hi, 3)
+        O(33, -13, 41, -5, acc, out, 2); O(0, 5, 4, 9, alt, out, 1)
+    elif arch == 'flamer':
+        O(4, 0, 12, 10, alt, out, 2); O(4, 9, 12, 18, alt, out, 2)
+        L(10, 5, 36, -1, out, 5); L(10, 5, 36, -1, hi, 2)
+        G([(36, -5), (44, -2), (40, 0), (45, 4), (36, 2)], acc, out, 1)
+        O(1, 2, 5, 6, hi, out, 1)
+    _g3 = len(P)
+    # ---- crown / roof: 8 structural variants ----
+    if cr == 0:
+        L(-8, -8, -13, -28, acc, 2); L(8, -8, 13, -28, alt, 2)
+        O(-15, -31, -11, -27, hi, out, 1); O(11, -31, 15, -27, hi, out, 1)
+    elif cr == 1:
+        L(0, -8, 0, -18, hi, 2)
+        G([(-14, -24), (-8, -30), (0, -32), (8, -30), (14, -24), (7, -26), (0, -27), (-7, -26)], alt, out, 2)
+        O(-2, -24, 2, -20, acc, out, 1)
+    elif cr == 2:
+        O(-12, -20, 12, -4, col, out, 2)
+        O(-4, -16, 4, -10, alt, out, 1)
+        L(-6, -14, -2, -14, hi, 1)
+    elif cr == 3:
+        G([(-10, -8), (-14, -27), (-3, -15)], alt, out, 1)
+        G([(0, -8), (0, -34), (7, -14)], acc, out, 1)
+        G([(8, -12), (16, -25), (12, -7)], alt, out, 1)
+    elif cr == 4:
+        R(-12, -28, -8, -6, col, out, 1); R(8, -34, 12, -6, col, out, 1)
+        G([(-12, -28), (-10, -34), (-8, -28)], alt, out, 1)
+        G([(8, -34), (10, -40), (12, -34)], acc, out, 1)
+    elif cr == 5:
+        L(0, -8, 0, -34, hi, 2)
+        G([(0, -34), (17, -29), (0, -23)], acc, out, 2)
+        O(-2, -30, 2, -26, alt, out, 1)
+    elif cr == 6:
+        G([(-14, -6), (2, -34), (15, -6), (6, -2), (-6, -2)], mid, out, 2)
+        L(2, -30, 2, -4, hi, 1); O(-3, -9, 3, -3, alt, out, 1)
     else:
-        G([(-12, 2), (0, -12), (12, 2), (0, 10)], col, out, 2); O(-4, -2, 4, 6, acc, out, 1); L(8, 0, 28 + v % 3, -4, out, 3)
-    L(-15, 21, 15, 21, acc, 2)
-    P.extend(td_sig_prims(kind, alt, acc, mid, hi, dk, out))
+        O(-17, -33, 17, -15, '', acc, 2)
+        O(-9, -29, 9, -19, alt, out, 1)
+        L(0, -15, 0, -7, hi, 2)
+    _TD_NEW_GROUPS[ck] = (1, _g1, _g2, _g3, len(P))
+    _TD_COMPACT_CACHE[ck] = P
     return P
 
 
+def td_compact_prims(kind, flash=False, pal=None, level=1):
+    return _td_new_prims(kind, flash, pal, 2 if int(level) >= 2 else 1)
+
+
+def _td_prim_area(p):
+    t = p[0]
+    if t in ('r', 'o'):
+        return abs(p[3] - p[1]) * abs(p[4] - p[2])
+    if t == 'p':
+        xs = [p[i] for i in range(1, len(p) - 3, 2)]
+        ys = [p[i] for i in range(2, len(p) - 3, 2)]
+        return (max(xs) - min(xs)) * (max(ys) - min(ys)) if xs else 0.0
+    return 0.0
+
+
+def _td_prim_len(p):
+    if p[0] != 'l':
+        return -1.0
+    return math.hypot(p[3] - p[1], p[4] - p[2])
+
+
+def _td_new_prims_lite(kind, flash=False, pal=None):
+    ck = (kind, bool(flash), pal if pal is None or isinstance(pal, tuple) else tuple(pal), 2)
+    _lc = _TD_LITE_CACHE.get(('L',) + ck)
+    if _lc is not None:
+        return _lc
+    full = _td_new_prims(kind, flash, pal, 2)
+    g = _TD_NEW_GROUPS.get(ck)
+    if not g or len(full) < 8:
+        _TD_LITE_CACHE[('L',) + ck] = full
+        return full
+    s0, b1, b2, b3, total = g
+    out = []
+    for lo, hi in ((1, b1), (b1, b2), (b2, b3), (b3, total)):
+        part = list(range(lo, hi))
+        if not part:
+            continue
+        part.sort(key=lambda i: _td_prim_area(full[i]), reverse=True)
+        chosen = part[:1]
+        for i in sorted(chosen):
+            out.append(full[i])
+    _TD_LITE_CACHE[('L',) + ck] = out
+    return out
+
+
+def _td_new_prims_micro(kind, pal=None):
+    ck = (kind, False, pal if pal is None or isinstance(pal, tuple) else tuple(pal), 2)
+    _mc = _TD_LITE_CACHE.get(('M',) + ck)
+    if _mc is not None:
+        return _mc
+    full = _td_new_prims(kind, False, pal, 2)
+    g = _TD_NEW_GROUPS.get(ck)
+    if not g or len(full) < 6:
+        out = full[1:5]
+        _TD_LITE_CACHE[('M',) + ck] = out
+        return out
+    s0, b1, b2, b3, total = g
+    out = []
+    for lo, hi in ((1, b1), (b2, b3), (b3, total)):
+        part = list(range(lo, hi))
+        if not part:
+            continue
+        part.sort(key=lambda i: _td_prim_area(full[i]), reverse=True)
+        out.append(full[part[0]])
+    _TD_LITE_CACHE[('M',) + ck] = out
+    return out
+
+
 def td_draw_new_fac(cv, kind, x, y, flash=False, s=1.0, pal=None, compact=False):
-    meta = TD_NEW_META.get(kind)
-    if meta is None:
+    if kind not in TD_NEW_META:
         return
-    arch = TD_ARCH.get(kind, 'mg')
-    v = int(meta.get('v', 0))
-    ch = int(meta.get('chassis', 0)) % 5
-    tu = int(meta.get('turret', 0)) % 5
-    idx = int(meta.get('idx', 0))
-    if pal is None:
-        if flash:
-            col = '#fff3c4'
-            out = meta['out']
-            acc = meta['acc']
-            alt = meta['alt']
-            hi = td_col_mix(col, '#ffffff', 0.58)
-            dk = td_col_mix(col, out, 0.55)
-            mid = td_col_mix(col, out, 0.25)
-        else:
-            col = meta['col']; out = meta['out']; acc = meta['acc']; alt = meta['alt']
-            hi = meta['hi']; dk = meta['dk']; mid = meta['mid']
-    else:
-        col, out, acc = pal
-        alt = td_col_mix(acc, '#ffffff', 0.35)
-        hi = td_col_mix(col, '#ffffff', 0.58)
-        dk = td_col_mix(col, out, 0.55)
-        mid = td_col_mix(col, out, 0.25)
     if compact:
-        _cl = 2 if compact == 2 else 1
-        _ck = (kind, bool(flash), pal, _cl)
-        _pr = _TD_COMPACT_CACHE.get(_ck)
-        if _pr is None:
-            _pr = td_compact_prims(kind, flash, pal, _cl)
-            _TD_COMPACT_CACHE[_ck] = _pr
-        for _p in _pr:
-            _t = _p[0]
-            if _t == 'r':
-                cv.create_rectangle(x + _p[1] * s, y + _p[2] * s, x + _p[3] * s, y + _p[4] * s, fill=_p[5], outline=_p[6], width=_p[7])
-            elif _t == 'o':
-                cv.create_oval(x + _p[1] * s, y + _p[2] * s, x + _p[3] * s, y + _p[4] * s, fill=_p[5], outline=_p[6], width=_p[7])
-            elif _t == 'l':
-                cv.create_line(x + _p[1] * s, y + _p[2] * s, x + _p[3] * s, y + _p[4] * s, fill=_p[5], width=_p[6], capstyle='round')
-            elif _t == 't':
-                cv.create_text(x + _p[1] * s, y + _p[2] * s, text=_p[3], fill=_p[4], font=('Microsoft YaHei', max(5, int(round(_p[5] * s))), 'bold'))
-            else:
-                _q = []
-                for _ci in range(1, len(_p) - 3, 2):
-                    _q.append(x + _p[_ci] * s); _q.append(y + _p[_ci + 1] * s)
-                cv.create_polygon(_q, fill=_p[-3], outline=_p[-2], width=_p[-1])
-        return
-    def R(a, b, c, d, fill, outline=None, w=1):
-        cv.create_rectangle(x + a * s, y + b * s, x + c * s, y + d * s, fill=fill, outline=(outline or out), width=w)
-
-    def O(a, b, c, d, fill, outline=None, w=1):
-        cv.create_oval(x + a * s, y + b * s, x + c * s, y + d * s, fill=fill, outline=(outline or out), width=w)
-
-    def L(a, b, c, d, fill, w=2):
-        cv.create_line(x + a * s, y + b * s, x + c * s, y + d * s, fill=fill, width=w, capstyle='round')
-
-    def P(pts, fill, outline=None, w=1):
-        q = []
-        for px, py in pts:
-            q += [x + px * s, y + py * s]
-        cv.create_polygon(q, fill=fill, outline=(outline or out), width=w)
-
-    def T(tx, ty, txt, fill, size=7):
-        cv.create_text(x + tx * s, y + ty * s, text=txt, fill=fill, font=('Microsoft YaHei', max(5, int(round(size * s))), 'bold'))
-
-    cv.create_oval(x - 31 * s, y + 17 * s, x + 31 * s, y + 26 * s, fill='#12251c', outline='')
-    if ch == 0:
-        R(-30, 9, 30, 23, mid, out, 2)
-        R(-22, 5, 22, 9, col, out, 1)
-        O(-26, 17, -21, 22, acc, out, 1)
-        O(21, 17, 26, 22, acc, out, 1)
-    elif ch == 1:
-        P([(-28, 9), (-35, 16), (-27, 23), (27, 23), (35, 16), (28, 9)], mid, out, 2)
-        P([(-20, 12), (20, 12), (24, 17), (20, 20), (-20, 20), (-24, 17)], col, out, 1)
-    elif ch == 2:
-        O(-33, 11, -5, 26, mid, out, 2)
-        O(5, 11, 33, 26, mid, out, 2)
-        R(-8, 15, 8, 22, dk, out, 1)
-        O(-27, 16, -21, 22, acc, out, 1)
-        O(21, 16, 27, 22, acc, out, 1)
-    elif ch == 3:
-        R(-33, 12, 33, 24, mid, out, 2)
-        for _wx in (-22, -8, 8, 22):
-            O(_wx - 5, 14, _wx + 5, 24, dk, out, 1)
-            O(_wx - 2, 17, _wx + 2, 21, acc, out, 1)
-        L(-30, 15, 30, 15, hi, 1)
-    else:
-        P([(-24, 10), (-42, 4), (-34, 18), (-20, 22)], alt, out, 2)
-        P([(24, 10), (42, 4), (34, 18), (20, 22)], alt, out, 2)
-        R(-24, 9, 24, 23, mid, out, 2)
-        O(-8, 13, 8, 20, dk, out, 1)
-
-    if arch in ('mg', 'minigun'):
-        O(-12, -8, 10, 12, mid, out, 2)
-        if arch == 'minigun':
-            O(-4, -2, 6, 8, acc, out, 2)
-            O(-1, 1, 3, 5, dk, out, 1)
-        n = 2 + tu
-        for bi in range(n):
-            by = -8 + bi * 4
-            ex = 24 + (bi % 2) * 5 + tu * 2
-            L(4, by + 2, ex, by, out, 3)
-            L(4, by + 2, ex, by, hi, 1)
-            if tu >= 3:
-                O(ex - 3, by - 2, ex + 2, by + 3, acc, out, 1)
-        R(-20, -2, -8, 9, dk, out, 1)
-        if arch == 'minigun':
-            P([(-12, -22), (0, -28), (12, -22), (8, -14), (-8, -14)], alt, out, 1)
+        if pal is None and not flash:
+            _pr = _TD_LITE_U.get(kind)
+            if _pr is None:
+                _pr = _td_new_prims_lite(kind, False, None)
+                _TD_LITE_U[kind] = _pr
         else:
-            L(-8, -8, -3, -20, hi, 2)
-            O(-5, -23, -1, -19, acc, out, 1)
-    elif arch in ('mortar', 'cannon', 'artillery'):
-        O(-12, 0, 14, 16, mid, out, 2)
-        ang = -1.02 + 0.16 * tu
-        n = 1 if arch == 'mortar' else (1 + (tu % 3))
-        for i in range(n):
-            ox = (i - (n - 1) / 2.0) * 7.0
-            ex = ox + math.cos(ang) * 28.0
-            ey = 4 + math.sin(ang) * 28.0
-            L(ox, 6, ex, ey, out, 5 if arch != 'artillery' else 4)
-            L(ox, 6, ex, ey, hi, 2)
-            O(ex - 3, ey - 3, ex + 3, ey + 3, acc, out, 1)
-        if arch == 'cannon':
-            O(-21, 10, -5, 26, dk, out, 2)
-            O(5, 10, 21, 26, dk, out, 2)
-            O(-16, 15, -10, 21, acc, out, 1)
-            O(10, 15, 16, 21, acc, out, 1)
-        elif arch == 'artillery':
-            R(-18, -10, 6, 2, alt, out, 1)
-            P([(-18, -10), (-10, -18), (-2, -10)], dk, out, 1)
-        else:
-            L(-10, 14, -22, 26, out, 2)
-            L(10, 14, 22, 26, out, 2)
-            R(-16, 18, 16, 24, dk, out, 1)
-    elif arch == 'missile':
-        P([(-20, 12), (18, 12), (12, -6), (-14, -6)], dk, out, 2)
-        n = 2 + tu
-        for i in range(n):
-            ox = (-13 + i * (26.0 / max(1, n - 1))) if n > 1 else 0
-            R(ox - 3, -24 + (i % 2) * 4, ox + 3, -4, alt, out, 1)
-            P([(ox - 3, -24 + (i % 2) * 4), (ox, -31 + (i % 2) * 4), (ox + 3, -24 + (i % 2) * 4)], acc, out, 1)
-        if tu >= 3:
-            P([(-26, 12), (-34, 20), (-18, 16)], acc, out, 1)
-            P([(26, 12), (34, 20), (18, 16)], acc, out, 1)
-    elif arch == 'minefield':
-        O(-26, 6, 26, 22, dk, out, 2)
-        n = 3 + tu
-        for i in range(n):
-            a = i * (2 * math.pi / max(1, n)) + 0.4
-            mx = math.cos(a) * 17.0
-            my = 5 + math.sin(a) * 9.0
-            O(mx - 3, my - 3, mx + 3, my + 3, acc, out, 1)
-        L(0, 6, 0, -22, hi, 2)
-        O(-3, -27, 3, -21, alt, out, 1)
-    elif arch == 'drone':
-        O(-12, -6, 12, 10, mid, out, 2)
-        n = 2 + (tu // 2)
-        for i in range(n):
-            sx = -1 if i % 2 == 0 else 1
-            yy = -14 - (i // 2) * 7
-            L(sx * 6, -4, sx * 18, yy, out, 2)
-            O(sx * 18 - 5, yy - 3, sx * 18 + 5, yy + 3, acc, out, 1)
-            L(sx * 18 - 7, yy, sx * 18 + 7, yy, hi, 1)
-        O(-4, 1, 4, 7, alt, out, 1)
-    elif arch == 'sniper':
-        O(-10, -2, 12, 14, mid, out, 2)
-        ln = 26 + tu * 4
-        L(2, 3, 4 + ln, -8, out, 4)
-        L(2, 3, 4 + ln, -8, hi, 2)
-        O(4, -10, 16, 2, alt, out, 2)
-        O(8, -6, 12, -2, acc, out, 1)
-        L(-4, -14, 4, -14, hi, 2)
-        L(0, -14, 0, -4, hi, 1)
-        for i in range(1 + (tu % 3)):
-            L(-12 + i * 5, 12, -16 + i * 5, 24, out, 2)
-    elif arch == 'laser':
-        P([(-12, 14), (0, -6), (12, 14)], mid, out, 2)
-        P([(0, -30), (12, -4), (0, 12), (-12, -4)], alt, out, 2)
-        L(-6, -4, 6, -4, '#ffffff', 1)
-        L(0, -22, 0, 6, acc, 1)
-        for i in range(1 + tu):
-            O(-16 - i * 4, -16 + i * 6, -10 - i * 4, -10 + i * 6, acc, out, 1)
-        L(12, -4, 28, -10, hi, 2)
-    elif arch == 'icetower':
-        R(-14, 12, 14, 24, dk, out, 2)
-        n = 2 + (tu % 3)
-        for i in range(n):
-            ox = (-10 + i * (20.0 / max(1, n - 1))) if n > 1 else 0
-            h = 20 + (i % 2) * 8
-            P([(ox, -2), (ox + 5, -2 - h), (ox, -h - 6), (ox - 5, -2 - h)], alt, out, 1)
-        L(-22, -14, -16, -8, hi, 1)
-        L(22, -14, 16, -8, hi, 1)
-        O(-3, -8, 3, -2, acc, out, 1)
-    elif arch == 'tesla':
-        R(-15, 12, 15, 24, dk, out, 2)
-        for i in range(2 + tu):
-            yy = 8 - i * 5
-            O(-13 - ((i % 2) * 3), yy - 3, 13 + ((i % 2) * 3), yy + 2, mid, out, 1)
-        L(0, -8, 0, -24, hi, 2)
-        O(-5, -31, 5, -21, acc, out, 2)
-        P([(4, -24), (14, -20), (6, -16), (16, -10)], alt, out, 1)
-    elif arch == 'barracks':
-        P([(-26, 20), (0, -20), (26, 20)], mid, out, 2)
-        L(-18, 10, 0, -8, alt, 2)
-        L(18, 10, 0, -8, alt, 2)
-        R(-7, 4, 7, 20, dk, out, 1)
-        for i in range(1 + tu // 2):
-            L(0, -18 - i * 3, 20, -22 - i * 5, hi, 2)
-            P([(20, -22 - i * 5), (32, -18 - i * 5), (20, -14 - i * 5)], acc, out, 1)
-    elif arch == 'watch':
-        L(-14, 24, -7, 2, out, 2)
-        L(14, 24, 7, 2, out, 2)
-        L(-10, 14, 10, 14, out, 2)
-        R(-18, -6, 18, 4, mid, out, 2)
-        P([(-21, -6), (0, -24), (21, -6)], alt, out, 2)
-        L(0, -22, 0, -38, hi, 2)
-        for i in range(2 + tu):
-            L(-8, -28 - i * 3, 8, -28 - i * 3, acc, 1)
-        O(-3, -42, 3, -36, acc, out, 1)
-    elif arch == 'wall':
-        n = 2 + tu // 2
-        for i in range(n):
-            bx = -27 + (i % 3) * 19
-            by = 2 - (i // 3) * 11
-            R(bx, by, bx + 18, by + 11, alt if i % 2 == 0 else mid, out, 1)
-            L(bx + 3, by + 5, bx + 15, by + 5, dk, 1)
-        R(-9, -18, 9, -2, col, out, 1)
-        O(-3, -12, 3, -6, acc, out, 1)
-    elif arch == 'bunker':
-        P([(-26, 20), (-22, 2), (-10, -8), (10, -8), (22, 2), (26, 20)], mid, out, 2)
-        R(-13, -4, 13, 2, dk, out, 1)
-        n = 1 + tu
-        for i in range(n):
-            ox = (-10 + i * (20.0 / max(1, n - 1))) if n > 1 else 0
-            L(ox, 0, ox + 8, -2, hi, 2)
-        O(-20, 10, -16, 14, acc, out, 1)
-        O(16, 10, 20, 14, acc, out, 1)
-        P([(0, -14), (4, -7), (0, -3), (-4, -7)], alt, out, 1)
-    elif arch == 'hospital':
-        R(-22, 0, 22, 22, mid, out, 2)
-        P([(-25, 0), (0, -26), (25, 0)], alt, out, 2)
-        L(0, -6, 0, 12, '#ffffff', 4)
-        L(-7, 3, 7, 3, '#ffffff', 4)
-        for i in range(tu):
-            O(-18 + i * 9, 14, -13 + i * 9, 19, acc, out, 1)
-        L(22, -4, 32, -10, hi, 2)
-        O(29, -14, 35, -8, acc, out, 1)
-    elif arch == 'signal':
-        R(-16, 12, 16, 24, dk, out, 2)
-        L(0, 12, 0, -16, hi, 2)
-        O(-18, -24, 18, -6, alt, out, 2)
-        L(-6, -15, 8, -20, '#ffffff', 2)
-        for i in range(1 + tu):
-            rr = 10 + i * 7
-            cv.create_arc(x - rr * s, y - 26 * s - rr * s, x + rr * s, y - 26 * s + rr * s, start=305, extent=110, style='arc', outline=acc, width=2)
-        O(-3, -3, 3, 3, acc, out, 1)
-    elif arch == 'depot':
-        n = 1 + (tu % 4)
-        for i in range(n):
-            bx = -22 + (i % 2) * 22
-            by = 12 - (i // 2) * 12
-            R(bx, by, bx + 20, by + 12, alt if i % 2 else mid, out, 1)
-            L(bx + 4, by + 6, bx + 16, by + 6, hi, 1)
-        O(-6, -18, 6, -6, acc, out, 2)
-        L(-2, -12, 2, -12, out, 2)
-    elif arch == 'oilfield':
-        P([(-18, 22), (0, -26), (18, 22)], mid, out, 2)
-        L(-10, 8, 10, 8, hi, 1)
-        L(-5, -4, 5, -4, hi, 1)
-        L(18, -14, 0, -26, hi, 3)
-        P([(18, -14), (25, -14), (25, -6)], acc, out, 1)
-        for i in range(1 + tu):
-            O(-22 + i * 9, 14, -14 + i * 9, 23, alt, out, 1)
-    elif arch == 'factory':
-        R(-24, 4, 24, 22, mid, out, 2)
-        n = 1 + tu // 2
-        for i in range(n):
-            bx = -24 + i * (48.0 / max(1, n))
-            P([(bx, 4), (bx + 12, -10), (bx, -10)], alt, out, 1)
-        R(12, -26, 20, -4, dk, out, 2)
-        O(20, -30, 28, -22, acc, out, 1)
-    elif arch == 'exchange':
-        n = 2 + (tu % 4)
-        for i in range(n):
-            bh = 6 + (i * 5 + tu * 3) % 16
-            bx = -24 + i * 10
-            R(bx, 22 - bh, bx + 7, 22, alt if i % 2 else mid, out, 1)
-        L(-20, -12, 16, -26, acc, 2)
-        P([(16, -26), (8, -27), (13, -20)], acc, out, 1)
-    elif arch == 'armory':
-        O(-14, -12, 14, 16, mid, out, 2)
-        O(-7, -5, 7, 9, dk, out, 1)
-        n = 4 + tu
-        for i in range(n):
-            a = i * 2 * math.pi / max(1, n)
-            O(math.cos(a) * 17 - 3, 2 + math.sin(a) * 17 - 3, math.cos(a) * 17 + 3, 2 + math.sin(a) * 17 + 3, acc, out, 1)
-        P([(-5, -10), (5, -10), (5, 0), (0, 6), (-5, 0)], alt, out, 1)
-    elif arch == 'treasury':
-        R(-24, 2, 24, 22, mid, out, 2)
-        n = 2 + tu // 2
-        for i in range(n):
-            R(-20 + i * 10, -12, -12 + i * 10, 4, alt, out, 1)
-        O(-10, -4, 10, 16, col, out, 2)
-        R(-2, 2, 2, 10, out, out, 2)
-        L(-6, 6, 6, 6, out, 2)
-    elif arch == 'flamer':
-        R(-22, 4, 22, 22, mid, out, 2)
-        n = 1 + tu // 2
-        for i in range(n):
-            O(-24 + i * 10, -4 + (i % 2) * 4, -10 + i * 10, 10 + (i % 2) * 4, alt, out, 2)
-        L(16, 2, 34, -2, out, 5)
-        L(16, 2, 34, -2, hi, 2)
-        P([(34, -6), (44, -2), (34, 2)], acc, out, 1)
-    elif arch == 'trap':
-        O(-26, 6, 26, 22, dk, out, 2)
-        O(-14, -2, 14, 10, mid, out, 1)
-        n = 4 + tu
-        for i in range(n):
-            ox = -22 + i * (44.0 / max(1, n - 1))
-            P([(ox - 4, 12), (ox, -12 - (i % 2) * 4), (ox + 4, 12)], alt, out, 1)
-        L(0, -2, 0, -24, hi, 2)
-        P([(-4, -24), (4, -24), (0, -32)], acc, out, 1)
-    elif arch == 'onegun':
-        P([(-24, 22), (-20, 0), (0, -10), (20, 0), (24, 22)], mid, out, 2)
-        R(-12, -2, 12, 6, dk, out, 1)
-        L(0, 2, 30, -10, out, 5)
-        L(0, 2, 30, -10, hi, 2)
-        O(28, -14, 36, -6, acc, out, 1)
-        for i in range(1 + tu):
-            O(-18 + i * 8, 12, -12 + i * 8, 18, alt, out, 1)
+            _pr = _td_new_prims_lite(kind, flash, pal)
     else:
-        R(-24, 2, 24, 22, mid, out, 2)
-        O(-10, -16, 10, 4, acc, out, 2)
-        P([(-14, 0), (0, -24), (14, 0)], alt, out, 1)
-    td_sig_draw(cv, kind, x, y, s, alt, acc, mid, hi, dk, out)
-    for j in range(5):
-        px = -24 + j * 12
-        O(px - 3, 17 - 3, px + 3, 17 + 3, acc if j <= ch else dk, out, 1)
-    if s >= 0.6:
-        O(25, 17, 37, 29, out, acc, 1)
-        T(31, 23, '%03d' % (idx + 1), '#fffbe6', 6)
-    else:
-        P([(0, 4), (4, 10), (0, 16), (-4, 10)], alt, out, 1)
+        _pr = _td_new_prims(kind, flash, pal, 2)
+    td_draw_prim_list(cv, _pr, x, y, s)
 
 
 def td_draw_base_fac(cv, kind, x, y, flash=False, s=1.0, pal=None, compact=False):
@@ -12086,240 +12069,186 @@ def td_chest_finish(T):
 def td_draw_mini_fac_icon(cv, kind, cx, cy, locked=False):
     _arch = TD_ARCH.get(kind, 'mg')
     if kind in TD_NEW_META:
-        _m = TD_NEW_META[kind]
-        _c = '#4a5a6a' if locked else _m['col']
-        _a = '#8796a4' if locked else _m['acc']
-        _d = '#26343f' if locked else td_col_mix(_c, '#0b1219', 0.58)
-        _ink = '#f4f8ff' if not locked else '#8796a4'
-        cv.create_rectangle(cx - 15, cy - 13, cx + 15, cy + 15, fill=_d, outline=_c, width=2)
-        if _arch in ('mg', 'minigun', 'mortar', 'cannon', 'artillery', 'sniper', 'laser', 'flamer', 'icetower', 'tesla', 'missile', 'drone'):
-            _ang = -2.25 + (_m['v'] % 5) * 0.38
-            _ln = 10 + (_m['turret'] % 3) * 2
-            cv.create_oval(cx - 6, cy - 3, cx + 5, cy + 8, fill=_c, outline=_ink, width=1)
-            cv.create_line(cx, cy + 2, cx + math.cos(_ang) * _ln, cy + 1 + math.sin(_ang) * _ln, fill=_a, width=3, capstyle='round')
-        elif _arch in ('wall', 'bunker'):
-            cv.create_rectangle(cx - 11, cy - 2, cx + 11, cy + 10, fill=_c, outline=_ink, width=1)
-            cv.create_rectangle(cx - 6, cy - 8, cx + 6, cy - 2, fill=_a, outline=_c, width=1)
-        elif _arch in ('barracks', 'watch', 'signal'):
-            cv.create_polygon(cx - 12, cy + 2, cx, cy - 11, cx + 12, cy + 2, fill=_c, outline=_ink)
-            cv.create_line(cx, cy - 11, cx, cy - 16, fill=_a, width=2)
-        elif _arch == 'hospital':
-            cv.create_rectangle(cx - 11, cy - 10, cx + 11, cy + 11, fill=_c, outline=_ink, width=1)
-            cv.create_line(cx - 6, cy, cx + 6, cy, fill='#ffffff', width=3)
-            cv.create_line(cx, cy - 6, cx, cy + 6, fill='#ffffff', width=3)
-        elif _arch == 'trap':
-            cv.create_polygon(cx, cy - 11, cx - 12, cy + 10, cx + 12, cy + 10, fill=_c, outline=_ink, width=1)
-        elif _arch == 'onegun':
-            cv.create_rectangle(cx - 10, cy + 3, cx + 9, cy + 11, fill=_d, outline=_c, width=1)
-            cv.create_line(cx - 2, cy + 4, cx + 11, cy - 9, fill=_a, width=3, capstyle='round')
-        else:
-            cv.create_oval(cx - 9, cy - 9, cx + 9, cy + 5, fill=_c, outline=_ink, width=1)
-            cv.create_line(cx - 5, cy - 2, cx + 5, cy - 2, fill='#fffbe6', width=2)
+        _mc = _TD_MICRO_L if locked else _TD_MICRO_U
+        _pr = _mc.get(kind)
+        if _pr is None:
+            _m = TD_NEW_META[kind]
+            _pal = (('#445666', '#19242e', '#8a9aa8', '#a9b7c4') if locked else (_m['col'], _m['out'], _m['acc'], _m['alt']))
+            _pr = _td_new_prims_micro(kind, _pal)
+            _mc[kind] = _pr
+        td_draw_prim_list(cv, _pr, cx, cy, 0.35)
         return
-    _c = '#4a5a6a' if locked else TD_CAT_COL.get(td_cat_of(kind), '#69a6ff')
-    _d = '#26343f' if locked else td_col_mix(_c, '#0b1219', 0.55)
-    _ink = '#f4f8ff' if not locked else '#8796a4'
-    cv.create_rectangle(cx - 15, cy - 13, cx + 15, cy + 15, fill=_d, outline=_c, width=2)
-    if _arch in ('mg', 'minigun', 'mortar', 'cannon', 'artillery', 'sniper', 'laser', 'flamer', 'icetower', 'tesla', 'missile', 'drone'):
-        cv.create_oval(cx - 6, cy - 1, cx + 5, cy + 10, fill=_c, outline=_ink, width=1)
-        if _arch in ('mortar', 'artillery', 'cannon', 'missile'):
-            cv.create_line(cx - 1, cy + 1, cx - 11, cy - 10, fill=_c, width=4, capstyle='round')
-            cv.create_line(cx - 8, cy - 12, cx + 1, cy - 4, fill=_ink, width=1)
-        else:
-            cv.create_line(cx + 1, cy + 2, cx + 12, cy - 6, fill=_c, width=4, capstyle='round')
-            cv.create_line(cx + 8, cy - 7, cx + 15, cy - 8, fill=_ink, width=1)
-    elif _arch in ('wall', 'bunker'):
-        cv.create_rectangle(cx - 11, cy, cx + 11, cy + 10, fill=_c, outline=_ink, width=1)
-        cv.create_rectangle(cx - 8, cy - 8, cx + 8, cy, fill=td_col_mix(_c, '#0b1219', 0.35), outline=_c, width=1)
-    elif _arch in ('barracks', 'watch', 'signal'):
-        cv.create_polygon(cx - 12, cy, cx, cy - 12, cx + 12, cy, fill=_c, outline=_ink)
-        cv.create_rectangle(cx - 7, cy, cx + 7, cy + 11, fill=_d, outline=_c, width=1)
-    elif _arch == 'hospital':
-        cv.create_rectangle(cx - 11, cy - 10, cx + 11, cy + 11, fill=_c, outline=_ink, width=1)
-        cv.create_rectangle(cx - 2, cy - 7, cx + 2, cy + 7, fill=('#ffffff' if not locked else '#94a3b2'), outline='')
-        cv.create_rectangle(cx - 7, cy - 2, cx + 7, cy + 2, fill=('#ffffff' if not locked else '#94a3b2'), outline='')
-    elif _arch == 'trap':
-        cv.create_polygon(cx, cy - 11, cx - 12, cy + 10, cx + 12, cy + 10, fill=_c, outline=_ink, width=1)
-        cv.create_text(cx, cy + 2, text='!', fill=_d, font=('Microsoft YaHei', 9, 'bold'))
-    elif _arch == 'onegun':
-        cv.create_rectangle(cx - 10, cy + 3, cx + 9, cy + 11, fill=_d, outline=_c, width=1)
-        cv.create_line(cx - 2, cy + 4, cx + 11, cy - 9, fill=_c, width=4, capstyle='round')
-    elif 'prod' in TD_DEFS.get(kind, {}):
-        cv.create_oval(cx - 9, cy - 9, cx + 9, cy + 9, fill=('#ffd35a' if not locked else '#5c6b7a'), outline=_ink, width=1)
-        cv.create_text(cx, cy, text='¥', fill=('#5a3a00' if not locked else '#1a242e'), font=('Microsoft YaHei', 10, 'bold'))
+    col = '#3d5166' if locked else ('#fff3c4' if flash else '#69a6ff')
+    out = '#24374a' if locked else '#1d4176'
+
+    def sol(tp, ox, oy, sc):
+        pts = []
+        for px, py in SHAPES.get(tp, SHAPES['rifle']):
+            pts.append(cx + ox + px * sc)
+            pts.append(cy + oy + py * 0.78 * sc)
+        cv.create_polygon(pts, fill=col, outline=out, width=1)
+
+    if kind == 'hospital':
+        sol('rifle', -2, 4, scale * 1.0)
+        cv.create_text(cx + 11, cy - 15, text='+', fill=('#3f586e' if locked else '#8fe3b4'), font=('Microsoft YaHei', 12, 'bold'))
+    elif kind == 'watch':
+        sol('sniper', -4, 4, scale * 0.95)
+        cv.create_line(cx - 13, cy + 19, cx - 6, cy - 14, fill=('#3f586e' if locked else '#8fd0ff'), width=2)
+    elif kind == 'barracks':
+        sol('rifle', -9, 6, scale * 0.88)
+        sol('smg', 10, 12, scale * 0.84)
+    elif kind == 'missile':
+        sol('warship', -1, 3, scale * 0.82)
+        cv.create_line(cx - 10, cy - 19, cx + 12, cy - 19, fill=('#3f586e' if locked else '#e08aff'), width=3)
+    elif kind == 'flamer':
+        cv.create_rectangle(cx - 13, cy - 4, cx + 4, cy + 10, fill=('#3c4855' if locked else '#8a4a1e'), outline=out)
+        cv.create_line(cx + 4, cy + 2, cx + 16, cy + 2, fill=('#3c4855' if locked else '#ffb066'), width=4)
+        cv.create_polygon(cx + 15, cy + 2, cx + 9, cy - 10, cx + 12, cy - 2, cx + 8, cy - 8, cx + 4, cy + 2, fill=('#3d5166' if locked else '#ff7a3c'), outline=out)
+    elif kind == 'laser':
+        cv.create_polygon(cx - 6, cy + 12, cx - 2, cy - 12, cx + 6, cy - 12, cx + 2, cy + 12, fill=('#3c4855' if locked else '#2a6b8a'), outline=out)
+        cv.create_oval(cx - 5, cy - 17, cx + 5, cy - 7, fill=('#3d5166' if locked else '#5fe8ff'), outline=out)
+        cv.create_line(cx - 15, cy + 4, cx + 15, cy + 4, fill=('#3d5166' if locked else '#5fe8ff'), width=3)
+    elif kind == 'tesla':
+        cv.create_rectangle(cx - 7, cy + 4, cx + 7, cy + 15, fill=('#3c4855' if locked else '#5a3f8a'), outline=out)
+        cv.create_polygon(cx + 1, cy - 20, cx - 7, cy - 4, cx - 1, cy - 4, cx - 5, cy + 10, cx + 8, cy - 8, cx + 1, cy - 8, cx + 5, cy - 20, fill=('#3d5166' if locked else '#e0d0ff'), outline=out)
+        cv.create_oval(cx - 4, cy - 20, cx + 4, cy - 13, fill=('#3d5166' if locked else '#c9b0ff'), outline='')
+    elif kind == 'sniper':
+        cv.create_oval(cx - 12, cy - 12, cx + 12, cy + 12, outline=('#3c4855' if locked else '#ffd35a'), width=2)
+        cv.create_line(cx - 15, cy, cx + 15, cy, fill=('#3c4855' if locked else '#ffd35a'), width=2)
+        cv.create_line(cx, cy - 15, cx, cy + 15, fill=('#3c4855' if locked else '#ffd35a'), width=2)
+        cv.create_oval(cx - 4, cy - 4, cx + 4, cy + 4, fill=('#3d5166' if locked else '#ff6a55'), outline=out)
+    elif kind == 'icetower':
+        cv.create_polygon(cx, cy - 16, cx + 12, cy - 2, cx + 7, cy + 13, cx - 7, cy + 13, cx - 12, cy - 2, fill=('#3c4855' if locked else '#5fb8d9'), outline=out)
+        cv.create_line(cx, cy - 12, cx, cy + 10, fill=('#3d5166' if locked else '#dff8ff'), width=2)
+        cv.create_line(cx - 8, cy - 2, cx + 8, cy - 2, fill=('#3d5166' if locked else '#dff8ff'), width=2)
+        cv.create_line(cx - 6, cy + 6, cx + 6, cy + 6, fill=('#3d5166' if locked else '#dff8ff'), width=2)
+    elif kind == 'cannon':
+        cv.create_rectangle(cx - 12, cy + 4, cx + 12, cy + 14, fill=('#3c4855' if locked else '#6b4a2a'), outline=out)
+        cv.create_line(cx - 2, cy + 4, cx + 14, cy - 10, fill=('#3c4855' if locked else '#d9a066'), width=7)
+        cv.create_oval(cx + 10, cy - 14, cx + 18, cy - 6, fill=('#3d5166' if locked else '#ffcf7a'), outline=out)
+        cv.create_oval(cx - 12, cy - 2, cx - 6, cy + 4, fill=('#3c4855' if locked else '#ffb066'), outline='')
+    elif kind == 'minigun':
+        for _i in range(3):
+            cv.create_line(cx - 12, cy - 4 + _i * 4, cx + 13, cy - 4 + _i * 4, fill=('#3c4855' if locked else '#9be37a'), width=3)
+        cv.create_rectangle(cx - 13, cy - 10, cx - 3, cy + 10, fill=('#3c4855' if locked else '#4a6b3a'), outline=out)
+        cv.create_oval(cx - 11, cy - 8, cx - 5, cy - 2, fill=('#3d5166' if locked else '#eaffef'), outline='')
+    elif kind == 'bunker':
+        cv.create_rectangle(cx - 15, cy - 6, cx + 15, cy + 13, fill=('#3c4855' if locked else '#6b7684'), outline=out)
+        cv.create_polygon(cx - 17, cy - 6, cx - 10, cy - 15, cx + 10, cy - 15, cx + 17, cy - 6, fill=('#3c4855' if locked else '#8a96a4'), outline=out)
+        cv.create_rectangle(cx - 11, cy, cx + 2, cy + 5, fill=('#0b1118' if locked else '#1a2633'), outline=out)
+        cv.create_line(cx + 3, cy + 2, cx + 17, cy + 2, fill=('#3c4855' if locked else '#ffd35a'), width=3)
+    elif kind == 'minefield':
+        cv.create_oval(cx - 10, cy - 6, cx + 10, cy + 12, fill=('#3c4855' if locked else '#4a3a2a'), outline=out)
+        for _i in range(8):
+            _a = _i * 0.785
+            cv.create_line(cx + math.cos(_a) * 9, cy + 3 + math.sin(_a) * 8, cx + math.cos(_a) * 14, cy + 3 + math.sin(_a) * 13, fill=('#3c4855' if locked else '#ff9a5a'), width=2)
+        cv.create_oval(cx - 4, cy - 1, cx + 4, cy + 7, fill=('#3d5166' if locked else '#ff6a3c'), outline='')
+    elif kind == 'signal':
+        cv.create_line(cx - 2, cy + 15, cx - 2, cy - 2, fill=('#3c4855' if locked else '#8fd0ff'), width=3)
+        cv.create_oval(cx - 8, cy - 10, cx + 6, cy - 1, fill=('#3c4855' if locked else '#b9e6ff'), outline=out)
+        for _r in (7, 12, 17):
+            cv.create_arc(cx - _r, cy - 8 - _r, cx + _r, cy - 8 + _r, start=300, extent=120, style='arc', outline=('#3c4855' if locked else '#8fd0ff'), width=2)
+    elif kind == 'artillery':
+        cv.create_rectangle(cx - 13, cy + 7, cx + 13, cy + 15, fill=('#3c4855' if locked else '#5a3a2a'), outline=out)
+        for _i in range(3):
+            cv.create_line(cx - 8 + _i * 8, cy + 7, cx - 13 + _i * 8, cy - 12, fill=('#3c4855' if locked else '#ffb066'), width=4, capstyle='round')
+            cv.create_polygon(cx - 17 + _i * 8, cy - 17, cx - 10 + _i * 8, cy - 11, cx - 15 + _i * 8, cy - 8, fill=('#3d5166' if locked else '#ffe27a'), outline='')
+    elif kind == 'drone':
+        cv.create_line(cx - 12, cy - 6, cx - 3, cy + 3, fill=('#3c4855' if locked else '#9be37a'), width=2)
+        cv.create_line(cx + 12, cy - 6, cx + 3, cy + 3, fill=('#3c4855' if locked else '#9be37a'), width=2)
+        cv.create_line(cx - 12, cy + 10, cx - 3, cy + 3, fill=('#3c4855' if locked else '#9be37a'), width=2)
+        cv.create_line(cx + 12, cy + 10, cx + 3, cy + 3, fill=('#3c4855' if locked else '#9be37a'), width=2)
+        cv.create_oval(cx - 15, cy - 10, cx - 8, cy - 3, outline=('#3c4855' if locked else '#8fe37a'), width=2)
+        cv.create_oval(cx + 8, cy - 10, cx + 15, cy - 3, outline=('#3c4855' if locked else '#8fe37a'), width=2)
+        cv.create_oval(cx - 5, cy - 1, cx + 5, cy + 9, fill=('#3c4855' if locked else '#2f6b3a'), outline=out)
+    elif kind == 'depot':
+        _cg = '#3d5166' if locked else '#ffd35a'
+        cv.create_rectangle(cx - 13, cy - 2, cx + 13, cy + 13, fill=('#24374a' if locked else '#8a7648'), outline=out)
+        cv.create_polygon(cx - 16, cy - 2, cx, cy - 15, cx + 16, cy - 2, fill=('#3c4855' if locked else '#5f8a5c'), outline=out)
+        cv.create_line(cx - 12, cy + 5, cx + 12, cy + 5, fill=out, width=1)
+        cv.create_oval(cx - 4, cy - 12, cx + 8, cy, fill=_cg, outline=out)
+        cv.create_line(cx + 2, cy - 9, cx + 2, cy - 3, fill=out, width=2)
+        cv.create_line(cx - 1, cy - 6, cx + 5, cy - 6, fill=out, width=2)
+    elif kind == 'oilfield':
+        _cg = '#3d5166' if locked else '#ffd35a'
+        cv.create_line(cx - 12, cy + 13, cx - 2, cy - 15, fill=out, width=2)
+        cv.create_line(cx + 12, cy + 13, cx + 2, cy - 15, fill=out, width=2)
+        cv.create_line(cx - 7, cy + 2, cx + 7, cy + 2, fill=out, width=2)
+        cv.create_line(cx - 4, cy - 7, cx + 4, cy - 7, fill=out, width=2)
+        cv.create_rectangle(cx - 8, cy - 19, cx + 1, cy - 13, fill=out, outline=out)
+        cv.create_oval(cx - 12, cy + 4, cx - 2, cy + 14, fill=('#3d5166' if locked else '#3a4a60'), outline=out)
+        cv.create_oval(cx + 5, cy + 2, cx + 13, cy + 10, fill=_cg, outline=out)
+    elif kind == 'factory':
+        _cg = '#3d5166' if locked else '#ffd35a'
+        cv.create_rectangle(cx - 15, cy + 2, cx + 15, cy + 14, fill=('#3c4855' if locked else '#6b7682'), outline=out)
+        cv.create_polygon(cx - 15, cy + 2, cx - 15, cy - 8, cx - 5, cy - 1, cx - 5, cy - 9, cx + 5, cy - 2, cx + 5, cy + 2, fill=out, outline=out)
+        cv.create_rectangle(cx + 7, cy - 17, cx + 12, cy + 2, fill=out, outline=out)
+        cv.create_line(cx + 8, cy - 11, cx + 11, cy - 11, fill=_cg, width=2)
+        cv.create_oval(cx - 13, cy + 5, cx - 3, cy + 14, fill=_cg, outline=out)
+        cv.create_oval(cx + 6, cy - 20, cx + 12, cy - 14, fill=('#3d5166' if locked else '#c9d6df'), outline='')
+    elif kind == 'exchange':
+        _cg = '#3d5166' if locked else '#ffd35a'
+        cv.create_rectangle(cx - 14, cy + 1, cx + 14, cy + 14, fill=('#3c4855' if locked else '#4a6a48'), outline=out)
+        cv.create_polygon(cx - 16, cy + 1, cx - 10, cy - 9, cx + 10, cy - 9, cx + 16, cy + 1, fill=('#3d5166' if locked else '#c9a25a'), outline=out)
+        cv.create_line(cx - 11, cy + 7, cx - 2, cy + 7, fill=out, width=2)
+        cv.create_line(cx - 2, cy + 4, cx - 2, cy + 10, fill=out, width=2)
+        cv.create_line(cx + 2, cy + 8, cx + 11, cy + 8, fill=_cg, width=2)
+        cv.create_line(cx + 11, cy + 5, cx + 11, cy + 11, fill=_cg, width=2)
+        cv.create_oval(cx - 7, cy - 17, cx + 7, cy - 3, fill=_cg, outline=out)
+    elif kind == 'armory':
+        _cg = '#3d5166' if locked else '#ffd35a'
+        cv.create_rectangle(cx - 14, cy + 3, cx + 14, cy + 14, fill=('#3c4855' if locked else '#6b5b3d'), outline=out)
+        cv.create_polygon(cx - 14, cy + 3, cx - 14, cy - 5, cx - 4, cy + 1, cx - 4, cy - 7, cx + 6, cy, cx + 6, cy + 3, fill=out, outline=out)
+        cv.create_line(cx - 9, cy + 8, cx + 1, cy + 8, fill=_cg, width=2)
+        cv.create_line(cx - 2, cy - 14, cx + 10, cy - 2, fill=('#3d5166' if locked else '#dfe8f2'), width=3)
+        cv.create_line(cx - 12, cy - 4, cx - 6, cy - 10, fill=('#3d5166' if locked else '#dfe8f2'), width=3)
+        cv.create_oval(cx + 5, cy - 9, cx + 12, cy - 2, fill=_cg, outline=out)
+    elif kind == 'treasury':
+        _cg = '#3d5166' if locked else '#ffd35a'
+        cv.create_rectangle(cx - 14, cy + 3, cx + 14, cy + 14, fill=('#3c4855' if locked else '#8f9aa6'), outline=out)
+        cv.create_polygon(cx - 16, cy + 3, cx, cy - 12, cx + 16, cy + 3, fill=('#3d5166' if locked else '#c9a25a'), outline=out)
+        for _bx in (-9, -3, 3, 9):
+            cv.create_line(cx + _bx, cy + 4, cx + _bx, cy + 13, fill=out, width=2)
+        cv.create_oval(cx - 6, cy - 10, cx + 6, cy + 2, fill=_cg, outline=out)
+    elif kind == 'trap':
+        cv.create_polygon(cx, cy - 18, cx - 15, cy + 10, cx + 15, cy + 10, fill=('#3c4855' if locked else '#8a5a1a'), outline=('#24374a' if locked else '#ffcf4a'), width=2)
+        cv.create_line(cx, cy - 9, cx, cy + 2, fill=('#24374a' if locked else '#fff2b8'), width=3)
+        cv.create_oval(cx - 2, cy + 4, cx + 2, cy + 8, fill=('#24374a' if locked else '#fff2b8'), outline='')
+        for _dx in (-11, -5, 5, 11):
+            cv.create_line(cx + _dx, cy + 6, cx + _dx + (2 if _dx > 0 else -2), cy - 3, fill=('#24374a' if locked else '#ffcf4a'), width=2)
+    elif kind == 'onegun':
+        cv.create_rectangle(cx - 13, cy + 2, cx + 11, cy + 15, fill=('#3c4855' if locked else '#6b7682'), outline=out)
+        cv.create_rectangle(cx - 16, cy - 4, cx + 14, cy + 2, fill=('#3c4855' if locked else '#8f9aa6'), outline=out)
+        cv.create_line(cx - 2, cy + 5, cx + 13, cy - 12, fill=('#24374a' if locked else '#ff8a5a'), width=6)
+        cv.create_oval(cx + 9, cy - 17, cx + 18, cy - 8, fill=('#24374a' if locked else '#ffcf4a'), outline=out)
+        cv.create_line(cx - 9, cy + 9, cx + 7, cy + 9, fill=('#24374a' if locked else '#ffcf4a'), width=2)
     else:
-        cv.create_oval(cx - 8, cy - 8, cx + 8, cy + 8, fill=_c, outline=_ink, width=1)
+        sol(TD_DTYPE.get(kind, 'rifle'), -2 if kind in ('mg', 'mortar') else 0, 3, scale * 1.02)
 
 
 def td_draw_new_card_art(cv, kind, cx, cy, locked=False, flash=False, col=None, acc=None, scale=1.5):
     meta = TD_NEW_META.get(kind)
     if meta is None:
         return
-    arch = TD_ARCH.get(kind, 'mg')
-    k = max(0.55, min(1.3, float(scale) / 1.5))
-    v = int(meta.get('v', 0))
-    ch = int(meta.get('chassis', 0)) % 5
-    tu = int(meta.get('turret', 0)) % 5
+    k = max(0.55, min(1.30, float(scale) / 1.5))
     if locked:
-        col = '#4a5a6a'
-        acc = '#8796a4'
-        out = td_col_mix(col, '#061018', 0.66); hi = td_col_mix(col, '#ffffff', 0.60)
-        dk = td_col_mix(col, '#061018', 0.55); mid = td_col_mix(col, '#0b1219', 0.34)
-        alt = td_col_mix(acc, '#ffffff', 0.32)
-    elif col is None and not flash:
-        col = meta['col']; acc = meta['acc']
-        out = meta['out']; hi = meta['hi']; dk = meta['dk']; mid = meta['mid']
-        alt = td_col_mix(acc, '#ffffff', 0.32)
+        pal = ('#445666', '#19242e', '#8a9aa8', '#a9b7c4')
+        frame_c = '#3b4c5e'; strip_c = '#2a3846'; num_c = '#93a4b4'
+    elif col is not None:
+        pal = (col, meta['out'], acc or meta['acc'])
+        frame_c = col; strip_c = acc or meta['acc']; num_c = '#fffbe6'
     else:
-        if col is None:
-            col = '#fff3c4'; acc = meta['acc']
-        out = td_col_mix(col, '#061018', 0.66); hi = td_col_mix(col, '#ffffff', 0.60)
-        dk = td_col_mix(col, '#061018', 0.55); mid = td_col_mix(col, '#0b1219', 0.34)
-        alt = td_col_mix(acc, '#ffffff', 0.32)
-    ink = '#f4f8ff' if not locked else '#c9d3dd'
-
-    def X(a):
-        return cx + a * k
-
-    def Y(b):
-        return cy + b * k
-
-    def R(a, b, c, d, fill, outline=None, w=2):
-        cv.create_rectangle(X(a), Y(b), X(c), Y(d), fill=fill, outline=(outline or out), width=max(1, int(round(w * k))))
-
-    def O(a, b, c, d, fill, outline=None, w=2):
-        cv.create_oval(X(a), Y(b), X(c), Y(d), fill=fill, outline=(outline or out), width=max(1, int(round(w * k))))
-
-    def L(a, b, c, d, fill, w=2):
-        cv.create_line(X(a), Y(b), X(c), Y(d), fill=fill, width=max(1, int(round(w * k))), capstyle='round')
-
-    def P(pts, fill, outline=None, w=2):
-        q = []
-        for px, py in pts:
-            q += [X(px), Y(py)]
-        cv.create_polygon(q, fill=fill, outline=(outline or out), width=max(1, int(round(w * k))))
-
-    def T(tx, ty, txt, fill, size=8):
-        cv.create_text(X(tx), Y(ty), text=txt, fill=fill, font=('Microsoft YaHei', max(5, int(round(size * k))), 'bold'))
-
-    R(-22, -27, 22, 27, dk, col, 2)
-    R(-19, -20, 19, 19, mid, out, 1)
-    R(-22, -27, 22, -21, acc, out, 1)
-    R(-22, 20, 22, 27, out, col, 1)
-    for j in range(1 + tu):
-        px = -10 + j * 5
-        O(px - 1.6, -26, px + 1.6, -22.4, '#fffbe6' if not locked else '#b8c3ce', out, 1)
-    T(0, 24, '%03d' % (int(meta.get('idx', 0)) + 1), '#fffbe6' if not locked else '#d6dee6', 8)
-
-    if arch in ('mg', 'minigun', 'mortar', 'cannon', 'artillery', 'sniper', 'laser', 'flamer', 'icetower', 'tesla', 'missile', 'drone'):
-        O(-9, -2, 9, 16, col, out, 2)
-        O(-4, 3, 4, 11, acc, out, 1)
-        ang = -2.2 + (v % 5) * 0.38
-        ln = 14 + (tu % 3) * 2
-        ex = math.cos(ang) * ln
-        ey = 4 + math.sin(ang) * ln
-        L(0, 4, ex, ey, out, 5)
-        L(0, 4, ex, ey, hi, 2)
-        O(ex - 3.2, ey - 3.2, ex + 3.2, ey + 3.2, acc, out, 2)
-        if arch in ('mortar', 'cannon', 'artillery', 'missile'):
-            L(-12, 14, 12, 14, acc, 3)
-            if arch == 'artillery':
-                P([(-14, -2), (-7, -13), (0, -2)], alt, out, 1)
-            elif arch == 'missile':
-                P([(ex - 2, ey + 2), (ex + 8, ey + 6), (ex + 1, ey + 8)], alt, out, 1)
-        elif arch == 'flamer':
-            O(-15, 6, -5, 15, acc, out, 1)
-            O(-13, 0, -6, 7, alt, out, 1)
-        elif arch == 'icetower':
-            P([(0, -18), (7, -6), (0, 5), (-7, -6)], alt, out, 1)
-        elif arch == 'tesla':
-            L(-14, -8, -6, -3, acc, 2)
-            L(-14, 0, -6, -1, acc, 2)
-            O(-16, -10, -11, -5, alt, out, 1)
-        elif arch == 'laser':
-            L(ex, ey, 16, ey - 4, acc, 2)
-        elif arch == 'sniper':
-            O(-3, -12, 6, -3, alt, out, 2)
-            O(0, -9, 3, -6, acc, out, 1)
-        elif arch == 'drone':
-            L(-14, -10, -4, -5, hi, 2)
-            O(-18, -13, -11, -7, acc, out, 1)
-        elif arch == 'minigun':
-            L(-2, 9, ex * 0.9, ey + 5, out, 3)
-        else:
-            L(-12, 12, -18, 18, out, 2)
-            L(12, 12, 18, 18, out, 2)
-    elif arch in ('wall', 'bunker'):
-        if arch == 'bunker':
-            P([(-16, 16), (-13, 2), (-6, -7), (6, -7), (13, 2), (16, 16)], col, out, 2)
-            R(-9, 2, 9, 7, out, out, 1)
-            for j in range(1 + tu):
-                px = -6 + j * (12.0 / max(1, tu))
-                L(px, 5, px + 4, 3, hi, 2)
-            P([(0, -13), (4, -6), (0, -2), (-4, -6)], acc, out, 1)
-        else:
-            for j in range(2 + tu // 2):
-                bx = -16 + (j % 3) * 10
-                by = 2 - (j // 3) * 7
-                R(bx, by, bx + 9, by + 7, (acc if j % 2 == 0 else col), out, 1)
-            R(-6, -13, 6, -3, alt, out, 2)
-            O(-3, -10, 3, -4, acc, out, 1)
-    elif arch in ('barracks', 'watch', 'signal'):
-        if arch == 'hospital':
-            pass
-        P([(-16, 16), (0, -13), (16, 16)], col, out, 2)
-        R(-7, 4, 7, 16, acc, out, 2)
-        if arch == 'watch':
-            L(0, -13, 0, -21, hi, 2)
-            O(-3, -24, 3, -18, alt, out, 1)
-            for j in range(1 + tu):
-                L(-8 + j * 4, -17, -8 + j * 4, -13, hi, 1)
-        elif arch == 'signal':
-            for j in range(1 + tu):
-                rr = 6 + j * 5
-                cv.create_arc(X(-rr), Y(-12 - rr), X(rr), Y(-12 + rr), start=300, extent=120, style='arc', outline=alt, width=max(1, int(round(2 * k))))
-            O(-2, -15, 2, -11, alt, out, 1)
-        else:
-            L(0, -13, 10, -18, hi, 2)
-            P([(10, -18), (18, -16), (10, -13)], alt, out, 1)
-    elif arch == 'hospital':
-        R(-16, -10, 16, 16, col, out, 2)
-        P([(-18, -10), (0, -21), (18, -10)], alt, out, 2)
-        R(-3, -6, 3, 12, '#ffffff', out, 1)
-        R(-8, -1, 8, 5, '#ffffff', out, 1)
-    elif 'prod' in TD_DEFS.get(kind, {}):
-        O(-11, -10, 11, 12, acc, out, 2)
-        O(-7, -6, 7, 8, alt, out, 1)
-        T(0, -8, '¥', out, 11)
-        if arch == 'oilfield':
-            L(-13, 16, 0, -13, hi, 2)
-            L(0, -13, 13, 16, hi, 2)
-        elif arch == 'factory':
-            R(-14, 12, 14, 17, hi, out, 1)
-            O(8, -16, 15, -9, alt, out, 1)
-        elif arch in ('exchange', 'treasury'):
-            for j in range(2 + tu // 2):
-                R(-13 + j * 6, 14 - j * 3, -9 + j * 6, 18, (col if j % 2 == 0 else acc), out, 1)
-        elif arch == 'armory':
-            for j in range(4 + tu):
-                a = j * 2 * math.pi / max(1, 4 + tu)
-                O(math.cos(a) * 14 - 2, 1 + math.sin(a) * 14 - 2, math.cos(a) * 14 + 2, 1 + math.sin(a) * 14 + 2, hi, out, 1)
-        elif arch == 'depot':
-            R(-15, 12, 15, 18, hi, out, 1)
-    elif arch == 'trap':
-        P([(0, -15), (-16, 15), (16, 15)], col, out, 2)
-        T(0, -2, '!', dk, 11)
-        O(-9, 8, -5, 12, acc, out, 1)
-        O(5, 8, 9, 12, acc, out, 1)
-    elif arch == 'onegun':
-        P([(-16, 17), (-13, 3), (0, -6), (13, 3), (16, 17)], col, out, 2)
-        L(0, 2, 18, -8, out, 5)
-        L(0, 2, 18, -8, hi, 2)
-        O(16, -11, 23, -4, acc, out, 2)
-    else:
-        P([(0, -16), (16, 0), (0, 16), (-16, 0)], col, out, 2)
-        O(-4, -4, 4, 4, acc, out, 1)
-    td_sig_draw(cv, kind, cx, cy + 5.0 * k, 0.47 * k, alt, acc, mid, hi, dk, out)
+        pal = None
+        frame_c = meta['acc']; strip_c = meta['alt']; num_c = '#fffbe6'
+    cv.create_polygon(cx - 20 * k, cy - 27 * k, cx + 20 * k, cy - 27 * k, cx + 24 * k, cy - 19 * k,
+                      cx + 24 * k, cy + 20 * k, cx + 18 * k, cy + 27 * k, cx - 18 * k, cy + 27 * k,
+                      cx - 24 * k, cy + 20 * k, cx - 24 * k, cy - 19 * k, fill='#0c1621', outline=frame_c, width=2)
+    cv.create_rectangle(cx - 17 * k, cy - 25 * k, cx + 17 * k, cy - 21 * k, fill=strip_c, outline='')
+    _pr = _td_new_prims(kind, flash, pal, 2)
+    td_draw_prim_list(cv, _pr, cx, cy + 3 * k, 0.47 * k)
+    if flash:
+        cv.create_polygon(cx + 14 * k, cy - 4 * k, cx + 23 * k, cy - 8 * k, cx + 19 * k, cy, cx + 24 * k, cy + 5 * k, cx + 14 * k, cy + 4 * k, fill='#ffe27a', outline='#ff9a3c', width=1)
+    cv.create_text(cx, cy + 23 * k, text='%03d' % (int(meta.get('idx', 0)) + 1), fill=num_c, font=('Microsoft YaHei', max(5, int(round(7 * k))), 'bold'))
 
 
 def td_draw_card_icon(cv, kind, cx, cy, scale=1.5, locked=False, flash=False, simple=False):
@@ -12489,6 +12418,7 @@ def td_draw_card_icon(cv, kind, cx, cy, scale=1.5, locked=False, flash=False, si
         cv.create_line(cx - 9, cy + 9, cx + 7, cy + 9, fill=('#24374a' if locked else '#ffcf4a'), width=2)
     else:
         sol(TD_DTYPE.get(kind, 'rifle'), -2 if kind in ('mg', 'mortar') else 0, 3, scale * 1.02)
+
 
 
 def td_draw_card_icon_skinned(cv, kind, cx, cy, scale=1.5, locked=False, ensured=False, simple=False):
@@ -14982,23 +14912,80 @@ def td_rand_card_kind(rarity=None):
     return pool[-1]
 
 
-_CAT_ARCHES = {
-    '机枪火力': ('mg', 'minigun'), '炮击重炮': ('mortar', 'cannon', 'artillery'),
-    '爆破导弹': ('missile', 'minefield', 'drone'), '精准狙击': ('sniper', 'laser'),
-    '控制电磁': ('icetower', 'tesla'), '兵营哨所': ('barracks', 'watch'),
-    '防御工事': ('wall', 'bunker'), '医疗护盾': ('hospital',), '雷达支援': ('signal',),
-    '军费产出': ('depot', 'oilfield', 'factory', 'exchange', 'armory', 'treasury'),
-    '一次性设施': ('trap', 'onegun'), '火焰喷射': ('flamer',),
-}
-_CAT_SUFFIX = {'mg': '机枪', 'minigun': '加特林', 'mortar': '迫击炮', 'cannon': '榴弹炮', 'artillery': '火箭炮', 'missile': '导弹井', 'minefield': '地雷阵', 'drone': '无人机', 'sniper': '狙击哨', 'laser': '激光塔', 'icetower': '寒冰塔', 'tesla': '电磁塔', 'barracks': '兵营', 'watch': '瞭望塔', 'wall': '沙袋', 'bunker': '碉堡', 'hospital': '医院', 'signal': '雷达', 'depot': '补给站', 'oilfield': '油田', 'factory': '军工厂', 'exchange': '交易所', 'armory': '兵工厂', 'treasury': '军费站', 'trap': '陷阱', 'onegun': '炮楼', 'flamer': '喷火堡'}
-_CODE_A = ('玄', '星', '苍', '天', '极', '赤', '幽', '霜', '雷', '光', '曜', '岚', '烬', '澜', '霆', '幻', '冥', '霓', '曦', '渊')
-_CODE_B = ('枢', '隼', '鲸', '核', '蛛', '蝎', '凰', '麒', '狼', '鲨', '蝶', '鸢', '豹', '犀', '鹰')
-_SK_WORDS2 = ('裂变', '超频', '精准', '聚能', '霜蚀', '熔核', '磁暴', '星轨', '脉冲', '穹顶')
-_SK_WORDS3 = ('增幅', '连锁', '破甲', '过载', '共振', '折射', '齐射', '冻结', '灼烧', '狙击')
-_ULT_WORDS = ('终焉', '星陨', '穹裂', '超频', '湮灭', '天罚', '凌光', '渊潮', '幻域', '雷狱', '裂空', '永夜')
+def td_new_style_cols(idx):
+    def _hx(h, sa, va):
+        h = (float(h) % 360.0) / 60.0
+        c = va * sa
+        x = c * (1.0 - abs(h % 2.0 - 1.0))
+        m = va - c
+        if h < 1:
+            r, g, b = c, x, 0.0
+        elif h < 2:
+            r, g, b = x, c, 0.0
+        elif h < 3:
+            r, g, b = 0.0, c, x
+        elif h < 4:
+            r, g, b = 0.0, x, c
+        elif h < 5:
+            r, g, b = x, 0.0, c
+        else:
+            r, g, b = c, 0.0, x
+        return '#%02x%02x%02x' % (int((r + m) * 255), int((g + m) * 255), int((b + m) * 255))
+    _i = int(idx) % 200
+    _h = (_i * 137.508 + 18.0) % 360.0
+    _s = 0.62 + 0.025 * ((_i * 3) % 5)
+    _v = 0.78 + 0.016 * ((_i * 7) % 4)
+    _c1 = _hx(_h, _s, _v)
+    _c2 = _hx(_h + 148.0 + (_i % 5) * 7.0, 0.78, 0.98)
+    _c3 = _hx(_h + 32.0 + (_i % 4) * 8.0, 0.72, 0.95)
+    return _c1, _c2, _c3
 
 
-def _td_install_extra_facilities():
+_TD_NEW_CATS = [
+    ('机枪火力', ('mg', 'minigun'),
+     ('织星弹幕', '霓虹针雨', '磁轨蜂群', '量子割草机', '赤蜂速射巢', '霜牙连射塔', '曜光脉冲阵', '幽影飞蝗', '苍穹火舌', '裂空弹链', '炽羽机炮', '星轨速射舱', '电光獠牙', '极昼蜂针', '幻棱连珠', '岚息弹雨', '熔芯机炮台'),
+     ('三线脉冲点射', '高频光针扫射', '磁轨连珠齐射', '贴地旋刃连割', '六管追踪速射', '冰铀双轨穿射', '环形脉冲齐发', '扇形飞蝗弹幕', '交替双管喷吐', '穿透弹链连击', '暴烈霰弹连轰', '螺旋弹轨扫射', '电弧引雷速射', '高频蜂针攒射', '折射激光连珠', '斜角弹雨覆盖', '熔芯重弹压制')),
+    ('炮击重炮', ('mortar', 'cannon', 'artillery'),
+     ('陨星迫击阵', '穹顶裂地炮', '熔岩重榴', '霜原震爆台', '雷霆攻城锤', '赤潮炮垒', '星陨臼炮', '极光加榴', '深渊回响炮', '天穹投石机', '磁暴重炮', '幻影曲射炮', '烬火榴弹阵', '霓虹震击炮', '苍龙重迫', '岚海炮台', '曜斑轰击塔'),
+     ('四联曲射迫击', '震地抛射重弹', '熔岩爆裂榴弹', '冰爆震荡抛射', '超重穿甲曲射', '齐射燃烧炮弹', '高弧陨石重击', '极光照明曲射', '范围声波震爆', '集束石弹抛射', '电磁爆裂重炮', '三发幻影覆盖', '子母燃烧榴弹', '霓虹冲击抛射', '远程龙息重迫', '潮汐连发炮击', '日斑高热轰击')),
+    ('爆破导弹', ('missile', 'minefield', 'drone'),
+     ('蜂巢游隼', '星矛导弹列', '熔核流星雨', '幽庭雷阵', '苍穹巡航弹', '赤鳞火箭营', '霜棱布雷车', '脉冲猎隼', '极昼飞鱼', '天罚导弹巢', '岚影巡飞弹', '深渊鱼雷架', '霓虹蝰蛇', '幻域智能雷', '霆光火箭阵', '曦和空袭舱', '烬羽集束弹'),
+     ('蜂群多目标追踪', '垂直齐射导弹', '熔核集束轰炸', '隐形感应布雷', '全图巡航打击', '赤鳞火箭连射', '冰棱减速地雷', '脉冲高速导弹', '低空掠海飞弹', '六联天罚齐射', '盘旋延迟引爆', '潜行鱼雷爆破', '蛇形追踪导弹', '智能追击地雷', '雷光链爆火箭', '轨道空投炸弹', '子母集束打击')),
+    ('精准狙击', ('sniper', 'laser'),
+     ('极光穿云弩', '星芒狙击台', '霜瞳裁决塔', '霓虹长弓', '天穹光矛', '幽影折光镜', '赤霄追星铳', '霆迹轨道枪', '岚息冷枪哨', '幻棱聚能炮', '曦光穿透塔', '极昼鹰眼', '熔芯磁轨狙', '冥河折跃炮', '苍隼远望台', '曜斑光棱哨', '渊瞳狙击塔'),
+     ('超远光束点杀', '星芒弱点狙击', '冰瞳破甲狙杀', '蓄力霓虹重箭', '全图光矛投掷', '反弹折光狙击', '追星连发重狙', '磁轨贯穿狙杀', '静默远距冷枪', '聚能棱镜点射', '曙光穿透射击', '鹰眼标记狙杀', '熔芯轨道狙击', '折跃空间狙杀', '超视距狙击', '日斑光棱点杀', '深渊锁魂狙击')),
+    ('控制电磁', ('icetower', 'tesla'),
+     ('霜环冻结阵', '雷霆织网塔', '极光冰晶塔', '霓虹磁暴环', '幽蓝冷凝炮', '赤电锁链塔', '星尘冰冻舱', '苍穹雷云阵', '岚雾磁阱', '幻域冰棱塔', '天穹电弧哨', '霜月磁轨台', '熔芯寒冬塔', '曦光静电场', '霆渊引力井', '冥息冰封塔', '极昼雷光塔'),
+     ('环形冻结脉冲', '电网连锁麻痹', '冰晶锥形冻结', '磁暴牵引减速', '冷凝弹减速场', '弹跳电弧锁敌', '星尘冻结领域', '雷云随机落雷', '磁阱吸附加速', '冰棱折射冻结', '弧形电弧连击', '磁轨减速射线', '寒潮脉冲控场', '静电力场迟滞', '引力井聚怪减速', '冥息冰封射线', '高频雷光链击')),
+    ('兵营哨所', ('barracks', 'watch'),
+     ('星刃突击营', '霓虹机甲站', '霜狼哨塔', '苍穹空降舱', '幽影潜行营', '赤焰陆战堡', '极光守卫塔', '岚风斥候站', '天穹鹰巢', '幻棱训练营', '霆光哨戒所', '熔芯步兵舱', '曦和先锋营', '冥河守望塔', '苍狼哨所', '曜斑机动营', '渊海登陆站'),
+     ('星刃步兵突进', '双足机甲驻守', '霜狼猎手巡防', '空降兵快速部署', '潜行刺客驻守', '火焰战士兵营', '光盾卫兵驻防', '轻装斥候游走', '鹰眼哨兵预警', '幻影士兵增援', '电磁哨兵巡逻', '重甲步兵驻守', '先锋盾兵推进', '冥卫远程警戒', '苍狼战士驻防', '高速机动兵营', '两栖陆战驻守')),
+    ('防御工事', ('bunker',),
+     ('星穹能量墙', '霓虹力场盾', '极光晶格垒', '熔核装甲闸', '霜壁堡垒', '苍穹护盾座', '幽钢防线', '赤岩要塞', '岚雾屏障塔', '幻棱反射壁', '天穹拒马阵', '霆钢掩体', '曦光护城闸', '冥铁棱堡', '苍山壁垒', '曜晶护盾机', '渊铁堡垒'),
+     ('能量护盾屏障', '力场弧形屏障', '晶格反射壁垒', '熔甲反震闸门', '冰甲减速壁垒', '区域护盾发生器', '吸能合金屏障', '尖刺岩甲要塞', '迷雾隐匿屏障', '弹射棱镜护壁', '拒马电击防线', '掩体射击堡垒', '激光反制闸门', '磁吸反伤棱堡', '高耐久山岳壁垒', '晶盾修复屏障', '深渊合金堡垒')),
+    ('医疗护盾', ('hospital',),
+     ('星露修复舱', '霓虹再生塔', '极光生命舱', '霜莲疗愈台', '赤霞护盾站', '苍穹医疗舱', '幽兰回春塔', '岚息净化舱', '天穹庇护所', '幻域修复塔', '霆光充能舱', '熔芯护盾塔', '曦和回血阵', '冥泉再生站', '苍灵医疗塔', '曜光庇护舱'),
+     ('单体持续修复', '光束快速再生', '群体生命链接', '霜莲净化治疗', '霞光护盾充能', '空投急救治疗', '群体回春修复', '净化持续恢复', '范围庇护减伤', '幻域重构装甲', '电场充能护盾', '熔芯修复护盾', '曦光群体回血', '冥泉持续再生', '苍灵群体救护', '曜光护盾修复')),
+    ('雷达支援', ('signal', 'watch'),
+     ('星眼雷达阵', '霓虹导引塔', '极光扫描舱', '霜雾预警台', '赤霄火控塔', '苍穹天眼', '幽波雷达站', '岚风信标塔', '天穹星链阵', '幻棱干扰塔', '霆光指挥舱', '熔芯增幅塔', '曦和导航站', '冥波侦测塔', '苍隼火控台', '曜晶雷达塔'),
+     ('广域索敌标记', '霓虹导引强化', '极光扫描增伤', '霜雾预警支援', '火控齐射增幅', '天眼全图视野', '幽波穿透侦测', '信标加速光环', '星链全域增幅', '幻棱干扰减速', '雷光攻速指挥', '熔芯增伤光环', '曦和精准导航', '冥波隐身侦测', '苍隼锁定火控', '曜晶聚能雷达')),
+    ('军费产出', ('depot', 'oilfield', 'factory', 'exchange', 'armory', 'treasury'),
+     ('星币铸币厂', '霓虹交易所', '极光能量井', '霜银矿区', '赤金精炼厂', '苍穹补给舰', '幽晶矿场', '岚风贸易站', '天穹军需库', '幻域铸币塔', '霆光能源站', '熔芯冶炼厂', '曦和金融塔', '冥晶采集场', '苍蓝补给港', '曜金国库'),
+     ('持续铸造军费', '波动军费交易', '光能萃取军费', '霜银开采收益', '赤金精炼产出', '空投补给收益', '幽晶采集收益', '周期贸易结算', '军需储备利息', '幻域造币收益', '电能并网产出', '熔芯冶炼产出', '曦和复利结算', '冥晶持续采集', '港口补给收入', '国库分红收益')),
+    ('一次性设施', ('trap', 'onegun'),
+     ('星爆地雷', '霓虹脉冲雷', '极光冰封弹', '霜刺陷阱', '赤焰自爆桩', '苍穹轨道炮', '幽影诡雷', '岚风音爆雷', '熔核火山雷', '幻棱折射炮', '霆光电磁雷', '天穹陨石桩', '曦光灼爆雷', '冥河腐蚀雷', '苍雷爆破台', '曜斑歼灭炮'),
+     ('踩踏星爆范围伤害', '脉冲连锁引爆', '触发冰封减速', '地刺穿刺爆发', '近身烈焰自爆', '单发轨道轰炸', '延迟追踪诡雷', '范围音爆震伤', '熔岩喷发灼烧', '折射光束炮击', '电磁瘫痪爆炸', '陨石砸落重击', '光爆范围灼烧', '酸蚀持续伤害', '连锁雷爆清场', '高爆日斑歼击')),
+    ('火焰喷射', ('flamer',),
+     ('星焰喷射塔', '霓虹焚风堡', '极光炽焰阵', '霜焰对冲炉', '赤龙火舌塔', '苍穹烈焰舱', '幽蓝鬼火堡', '岚风熔火塔', '天穹日冕炉', '幻棱等离子焰', '霆光爆燃塔', '熔芯龙息堡', '曦和太阳炉', '冥火喷射台', '苍炎喷吐塔', '曜日熔炉', '渊红焚城塔'),
+     ('星焰扇形喷射', '霓虹焚风扫射', '极光束流灼烧', '冰焰交替喷射', '龙息长舌喷吐', '空投凝固燃烧', '鬼火追踪燃烧', '风助熔火横扫', '日冕高温喷流', '等离子束喷射', '电浆爆燃连锁', '熔芯重焰喷射', '太阳炉聚焰灼烧', '冥火持续阴燃', '苍炎锥形喷吐', '熔金喷流灼烧', '渊火全排焚烧')),
+]
+
+_NEW_T2_WORDS = ('增幅', '超频', '聚能', '破甲', '连锁', '折射', '共振', '过载', '速射', '精准', '压制', '穿透', '灼烧', '冻结', '扩散', '蓄能', '追猎', '校准', '协同', '裂变')
+_NEW_T3_WORDS = ('核心', '极限', '合击', '解放', '跃迁', '爆发', '矩阵', '风暴', '星轨', '穹顶', '蜂群', '龙息', '棱镜', '雷网', '寒潮', '熔流', '追踪', '齐鸣', '破晓', '终式')
+_NEW_ULT_WORDS = ('裂空', '星陨', '天崩', '永夜', '穹裂', '湮灭', '天罚', '凌霄', '渊潮', '雷狱', '幻域', '焚海', '破晓', '归墟', '星爆', '神裁', '流火', '鸣镝', '光临', '霜天', '炽阳', '岚舞', '冥涌', '霆裂', '曦轮')
+
+
+def _td_install_new_facilities():
     global TD_CARDS_ORDER, TD_PRODUCERS
     _oc = {'mg': '机枪火力', 'minigun': '机枪火力', 'mortar': '炮击重炮', 'cannon': '炮击重炮', 'artillery': '炮击重炮',
            'missile': '爆破导弹', 'minefield': '爆破导弹', 'drone': '爆破导弹', 'sniper': '精准狙击', 'laser': '精准狙击',
@@ -15008,42 +14995,64 @@ def _td_install_extra_facilities():
     for _k, _c in _oc.items():
         TD_CAT[_k] = _c
         TD_DEFS[_k]['cat'] = _c
-    _scol = ['#ffd35a', '#ff8a4c', '#5fe8ff', '#c9a2ff', '#8fe37a', '#ff6a6a']
-    _ci = 0
-    for _cat in TD_CATS:
-        _archs = _CAT_ARCHES[_cat]
-        for _i in range(25):
-            _r = _i // 5 + 1
-            _arch = _archs[_i % len(_archs)]
-            _key = 'x%02d%02d' % (_ci, _i)
-            _idx = _ci * 25 + _i
-            _name = _CODE_A[_idx % 20] + _CODE_B[_idx // 20] + _CAT_SUFFIX[_arch]
+    _combat = {'mg', 'minigun', 'mortar', 'cannon', 'artillery', 'missile', 'minefield', 'drone', 'sniper', 'laser', 'icetower', 'tesla', 'bunker', 'flamer', 'trap', 'onegun'}
+    _eff_lbl = {'hospital': '治疗效能', 'barracks': '驻军战力', 'watch': '增幅光环', 'signal': '增速光环', 'depot': '产出效能', 'oilfield': '产出效能', 'factory': '产出效能', 'exchange': '产出效能', 'armory': '产出效能', 'treasury': '产出效能'}
+    _idx = 0
+    for _ci, _item in enumerate(_TD_NEW_CATS):
+        _cat, _archs, _names, _descs = _item
+        _n = len(_names)
+        if len(_descs) != _n:
+            raise RuntimeError('bad new facility data %s' % _cat)
+        for _j in range(_n):
+            _arch = _archs[_j % len(_archs)]
+            _key = 'n%03d' % _idx
+            _name = _names[_j]
+            _desc = _descs[_j]
+            _r = 1 + (_j * 5) // _n
+            _vr = 0.94 + 0.03 * (_j % 5)
+            _fm = (0.90 + 0.18 * (_r - 1)) * _vr
             _c1, _c2, _c3 = td_new_style_cols(_idx)
             _dout = td_col_mix(_c1, '#061018', 0.62)
-            _sk_dmg = round(0.010 + (_idx % 30) * 0.001, 4)
-            _sk_spd = round(0.006 + ((_idx // 30) % 10) * 0.002, 4)
-            _sk_rng = round(0.004 + (_idx % 5) * 0.002, 4)
-            _ult_mul = round(1.04 + ((_idx // 10) % 30) * 0.01, 3)
-            _ult_dur = round(0.85 + ((_idx // 30) % 10) * 0.03, 3)
+            _bp = _idx % 10
+            _cr = (_idx // 10) % 8
+            _grp = _idx // 80
+            _sd = (_grp + _idx % 5) % 5
+            _shot = _idx % 20
+            _trail = (_idx % 20 + _idx // 20) % 20
+            _sk_dmg = round(0.012 + 0.001 * (_idx % 47) + 0.0001 * (_idx // 47), 4)
+            _sk_spd = round(0.008 + 0.001 * ((_idx * 7) % 43) + 0.0001 * (_idx // 43), 4)
+            _sk_rng = round(0.004 + 0.001 * ((_idx * 5) % 37), 4)
+            _sk_splash = round(0.02 + 0.01 * ((_idx * 3) % 19), 2)
+            _sk3_mul = round(0.12 + 0.01 * ((_idx * 5) % 19), 2)
+            _sk5_mul = round(0.08 + 0.01 * ((_idx * 11) % 17), 2)
+            _sk5_spd = round(0.04 + 0.01 * ((_idx * 13) % 15), 2)
+            _sk5_rng = round(0.02 + 0.01 * ((_idx * 17) % 13), 2)
+            _sk5_splash = round(0.10 + 0.04 * ((_idx * 19) % 11), 2)
+            _auto_prob = 24 + ((_idx * 7) % 21)
+            _ult_mul = round(1.08 + 0.01 * ((_idx * 7) % 53), 2)
+            _ult_dur = round(0.86 + 0.02 * ((_idx * 11) % 19), 2)
             _ult_extra = int(_idx % 4)
-            TD_NEW_META[_key] = {'idx': _idx, 'v': _i, 'chassis': _i % 5, 'turret': (_i // 5) % 5, 'trail': _idx % 10,
-                                 'shot': (_idx // 10) % 10, 'sk_dmg': _sk_dmg, 'sk_spd': _sk_spd, 'sk_rng': _sk_rng,
+            TD_NEW_META[_key] = {'idx': _idx, 'bp': _bp, 'cr': _cr, 'sd': _sd, 'v': _j, 'chassis': _j % 5, 'turret': (_j // 5) % 5,
+                                 'shot': _shot, 'trail': _trail, 'sk_dmg': _sk_dmg, 'sk_spd': _sk_spd, 'sk_rng': _sk_rng,
+                                 'sk_splash': _sk_splash, 'sk3_mul': _sk3_mul, 'sk5_mul': _sk5_mul, 'sk5_spd': _sk5_spd,
+                                 'sk5_rng': _sk5_rng, 'sk5_splash': _sk5_splash, 'auto_prob': _auto_prob,
                                  'ult_mul': _ult_mul, 'ult_dur': _ult_dur, 'ult_extra': _ult_extra,
                                  'col': _c1, 'acc': _c2, 'alt': _c3, 'out': _dout,
                                  'hi': td_col_mix(_c1, '#ffffff', 0.58), 'dk': td_col_mix(_c1, _dout, 0.55),
                                  'mid': td_col_mix(_c1, _dout, 0.25)}
             B = TD_DEFS[_arch]
-            _vr = 0.92 + 0.04 * (_i % 5)
-            _fm = (0.90 + 0.18 * (_r - 1)) * _vr
             _cost = max(30, int(round(B['cost'] * (0.85 + 0.20 * (_r - 1)) * _vr / 5.0) * 5))
+            _rng = B['range'] if (B['range'] >= 999 or B['range'] <= 0) else int(round(B['range'] * (0.94 + 0.03 * ((_j * 2) % 5))))
+            _cd = round(B['cd'] * (0.94 + 0.04 * ((_j * 3) % 5)), 2) if B['cd'] else 0.0
             _nd = {'name': _name, 'cost': _cost, 'hp': max(40.0, round(B['hp'] * _fm, 1)),
                    'dmg': round(B['dmg'] * _fm, 2) if B['dmg'] > 0 else 0.0,
-                   'cd': B['cd'], 'range': B['range'],
-                   'splash': round(B['splash'] * (0.94 + 0.04 * (_i % 5)), 1) if B['splash'] > 0 else B['splash'],
-                   'desc': B['desc'], 'map': _name, 'cat': _cat, 'arch': _arch, 'fac_mul': round(_fm, 3)}
+                   'cd': _cd, 'range': _rng,
+                   'splash': round(B['splash'] * (0.94 + 0.04 * (_j % 5)), 1) if B['splash'] > 0 else B['splash'],
+                   'desc': _desc, 'map': _name, 'cat': _cat, 'arch': _arch, 'fac_mul': round(_fm, 3)}
             if 'prod' in B:
                 _p = dict(B['prod'])
                 _p['gold'] = round(float(_p.get('gold', 0.0)) * _fm, 1)
+                _p['cd'] = round(float(_p.get('cd', 2.0)) * (0.94 + 0.04 * (_j % 5)), 2)
                 _nd['prod'] = _p
             TD_DEFS[_key] = _nd
             TD_CARDS.append(_key)
@@ -15051,52 +15060,58 @@ def _td_install_extra_facilities():
             TD_RARITY[_key] = _r
             TD_ARCH[_key] = _arch
             TD_CAT[_key] = _cat
-            TD_CARD_CD[_key] = TD_CARD_CD.get(_arch, 3.0)
+            TD_CARD_CD[_key] = round(TD_CARD_CD.get(_arch, 3.0) * (0.92 + 0.02 * (_j % 5)), 2)
             TD_SHARDS[_key] = _name + '碎片'
             TD_SHARD_SHORT[_key] = _name
-            TD_SHARD_COL[_key] = TD_CAT_COL.get(_cat, TD_SHARD_COL.get(_arch, '#c9a25a'))
+            TD_SHARD_COL[_key] = _c2
             TD_DTYPE[_key] = TD_DTYPE.get(_arch, 'rifle')
             TD_SKIN_TP[_key] = TD_SKIN_TP.get(_arch, 'rifle')
-            _s2n = _name + '·' + _SK_WORDS2[_idx % 10]
-            _s3n = _name + '·' + _SK_WORDS3[(_idx // 10) % 10]
-            _uname = _name[:2] + '·' + _ULT_WORDS[_idx % 12]
+            _s2n = _name + '·' + _NEW_T2_WORDS[(_idx + _ci * 3) % len(_NEW_T2_WORDS)]
+            _s3n = _name + '·' + _NEW_T3_WORDS[(_idx * 3 + _ci * 5) % len(_NEW_T3_WORDS)]
+            _uname = _name + '·' + _NEW_ULT_WORDS[(_ci * 5 + _j * 7) % len(_NEW_ULT_WORDS)]
             _uline = '%s：倍率×%.2f·持续×%.2f·额外+%d' % (_uname, _ult_mul, _ult_dur, _ult_extra)
-            TD_SKILL_FULL[_key] = ('基础形态：%s（%s专属校准：每阶伤害+%.1f%%）' % (B['desc'], _name, _sk_dmg * 100.0),
-                                   '%s：伤害+%.1f%%、射速+%.1f%%（★3继续强化）' % (_s2n, _sk_dmg * 100.0, _sk_spd * 100.0),
-                                   '%s：伤害再+%.1f%%、射程+%.1f%%并触发专属连锁' % (_s3n, _sk_dmg * 200.0, _sk_rng * 100.0),
-                                   '速成开大：种下时%d%%概率自动触发「%s」' % (25 + _idx % 21, _uname),
-                                   '%s：倍率×%.2f·持续×%.2f·额外+%d' % (_uname, _ult_mul, _ult_dur, _ult_extra))
+            if _arch in _combat:
+                _sk2 = '%s：伤害+%.1f%%·射速+%.1f%%·射程+%.1f%%' % (_s2n, _sk_dmg * 100.0, _sk_spd * 100.0, _sk_rng * 100.0)
+                _sk3 = '%s：溅射+%.0f%%/阶·伤害+%.1f%%·攻速+%.1f%%' % (_s3n, _sk_splash * 100.0, _sk_dmg * 200.0, _sk_spd * 200.0)
+                _sk5 = '%s：觉伤+%.0f%%·倍率×%.2f·持续×%.2f' % (_uname, _sk5_mul * 100.0, _ult_mul, _ult_dur)
+            else:
+                _lb = _eff_lbl.get(_arch, '设施效能')
+                _sk2 = '%s：%s×%.2f·每阶基础属性+22%%' % (_s2n, _lb, _fm)
+                _sk3 = '%s：%s+%.0f%%·耐久+22%%' % (_s3n, _lb, _sk3_mul * 100.0)
+                _sk5 = '%s：觉效+%.0f%%·倍率×%.2f·持续×%.2f' % (_uname, _sk5_mul * 100.0, _ult_mul, _ult_dur)
+            TD_SKILL_FULL[_key] = ('基础形态：' + _desc, _sk2, _sk3,
+                                   '速成开大：种下时%d%%概率自动触发「%s」' % (_auto_prob, _uname), _sk5)
             TD_ULT_NAME[_key] = _uname
             TD_ULT_DESC[_key] = _uline
             if _arch in TD_PROD_SPECIAL:
                 TD_PROD_SPECIAL[_key] = TD_PROD_SPECIAL[_arch]
-            _sc1 = _c2
-            _sc2 = _c3
-            _sc3 = td_col_mix(_c1, '#ffffff', 0.28)
-            _sk1 = {'name': _name + '·改', 'price': 120, 'col': _sc1, 'desc': '大招强化：终极技能持续与威力+30%', 'eff': {'ult_dmg': 1.3, 'ult_dur': 1.5}}
+            _sc1, _sc2, _sc3 = _c2, _c3, td_col_mix(_c1, '#ffffff', 0.28)
+            _sk1 = {'name': _name + '·专武', 'price': 120, 'col': _sc1, 'desc': '大招强化：终极技能持续与威力+30%', 'eff': {'ult_dmg': 1.3, 'ult_dur': 1.5}}
             if _arch in TD_PRODUCERS:
-                _sk2 = {'name': _name + '·速产', 'price': 150, 'col': _sc2, 'desc': '产出强化：军费产出+25%、间隔-15%', 'eff': {'prod': 0.25, 'pspd': 0.15}}
-                _sk3 = {'name': _name + '·丰产', 'price': 180, 'col': _sc3, 'desc': '收益强化：军费产出+15%、大招+20%', 'eff': {'prod': 0.15, 'ult_dmg': 1.2}}
+                _sk2d = {'name': _name + '·速产', 'price': 150, 'col': _sc2, 'desc': '产出强化：军费产出+25%、间隔-15%', 'eff': {'prod': 0.25, 'pspd': 0.15}}
+                _sk3d = {'name': _name + '·丰产', 'price': 180, 'col': _sc3, 'desc': '收益强化：军费产出+15%、大招+20%', 'eff': {'prod': 0.15, 'ult_dmg': 1.2}}
             elif _arch == 'wall':
-                _sk2 = {'name': _name + '·玄铁', 'price': 150, 'col': _sc2, 'desc': '耐久强化：工事耐久+35%', 'eff': {'hp': 0.35}}
-                _sk3 = {'name': _name + '·荆棘', 'price': 180, 'col': _sc3, 'desc': '反伤强化：反伤+50%、耐久+15%', 'eff': {'refl': 0.5, 'hp': 0.15}}
+                _sk2d = {'name': _name + '·玄铁', 'price': 150, 'col': _sc2, 'desc': '耐久强化：工事耐久+35%', 'eff': {'hp': 0.35}}
+                _sk3d = {'name': _name + '·荆棘', 'price': 180, 'col': _sc3, 'desc': '反伤强化：反伤+50%、耐久+15%', 'eff': {'refl': 0.5, 'hp': 0.15}}
             elif _arch == 'barracks':
-                _sk2 = {'name': _name + '·固守', 'price': 150, 'col': _sc2, 'desc': '耐久强化：兵营耐久+30%', 'eff': {'hp': 0.30}}
-                _sk3 = {'name': _name + '·精兵', 'price': 180, 'col': _sc3, 'desc': '普攻强化：驻守步兵伤害+25%', 'eff': {'dmg': 0.25}}
+                _sk2d = {'name': _name + '·固守', 'price': 150, 'col': _sc2, 'desc': '耐久强化：兵营耐久+30%', 'eff': {'hp': 0.30}}
+                _sk3d = {'name': _name + '·精兵', 'price': 180, 'col': _sc3, 'desc': '普攻强化：驻守步兵伤害+25%', 'eff': {'dmg': 0.25}}
             elif _arch in ('watch', 'signal'):
-                _sk2 = {'name': _name + '·金鹰', 'price': 150, 'col': _sc2, 'desc': '光环强化：相邻光环+10%', 'eff': {'aura': 0.10}}
-                _sk3 = {'name': _name + '·铁壁', 'price': 180, 'col': _sc3, 'desc': '耐久强化：设施耐久+35%', 'eff': {'hp': 0.35}}
+                _sk2d = {'name': _name + '·金鹰', 'price': 150, 'col': _sc2, 'desc': '光环强化：相邻光环+10%', 'eff': {'aura': 0.10}}
+                _sk3d = {'name': _name + '·铁壁', 'price': 180, 'col': _sc3, 'desc': '耐久强化：设施耐久+35%', 'eff': {'hp': 0.35}}
             elif _arch == 'hospital':
-                _sk2 = {'name': _name + '·坚固', 'price': 150, 'col': _sc2, 'desc': '耐久强化：医院耐久+30%', 'eff': {'hp': 0.30}}
-                _sk3 = {'name': _name + '·急救', 'price': 180, 'col': _sc3, 'desc': '治疗强化：修理效率+30%', 'eff': {'aura': 0.30}}
+                _sk2d = {'name': _name + '·坚固', 'price': 150, 'col': _sc2, 'desc': '耐久强化：医院耐久+30%', 'eff': {'hp': 0.30}}
+                _sk3d = {'name': _name + '·急救', 'price': 180, 'col': _sc3, 'desc': '治疗强化：修理效率+30%', 'eff': {'aura': 0.30}}
             elif _arch in ('trap', 'onegun'):
-                _sk2 = {'name': _name + '·烈焰', 'price': 150, 'col': _sc2, 'desc': '爆炸强化：伤害+25%、范围+15%', 'eff': {'dmg': 0.25, 'range': 0.15}}
-                _sk3 = {'name': _name + '·寒霜', 'price': 180, 'col': _sc3, 'desc': '控制强化：爆炸减速/冰冻强化', 'eff': {'slow': 1.5}}
+                _sk2d = {'name': _name + '·烈焰', 'price': 150, 'col': _sc2, 'desc': '爆炸强化：伤害+25%、范围+15%', 'eff': {'dmg': 0.25, 'range': 0.15}}
+                _sk3d = {'name': _name + '·寒霜', 'price': 180, 'col': _sc3, 'desc': '控制强化：爆炸减速/冰冻强化', 'eff': {'slow': 1.5}}
             else:
-                _sk2 = {'name': _name + '·夜枭', 'price': 150, 'col': _sc2, 'desc': '普攻强化：伤害+25%、射速+15%', 'eff': {'dmg': 0.25, 'spd': 0.15}}
-                _sk3 = {'name': _name + '·远火', 'price': 180, 'col': _sc3, 'desc': '普攻强化：射程+15%、伤害+15%', 'eff': {'dmg': 0.15, 'range': 0.15}}
-            TD_SKINS[_key] = [_sk1, _sk2, _sk3]
-        _ci += 1
+                _sk2d = {'name': _name + '·夜枭', 'price': 150, 'col': _sc2, 'desc': '普攻强化：伤害+25%、射速+15%', 'eff': {'dmg': 0.25, 'spd': 0.15}}
+                _sk3d = {'name': _name + '·远火', 'price': 180, 'col': _sc3, 'desc': '普攻强化：射程+15%、伤害+15%', 'eff': {'dmg': 0.15, 'range': 0.15}}
+            TD_SKINS[_key] = [_sk1, _sk2d, _sk3d]
+            _idx += 1
+    if _idx != 200:
+        raise RuntimeError('new facility count %d' % _idx)
     TD_CARDS_ORDER = sorted(TD_CARDS, key=lambda _k: (TD_RARITY.get(_k, 1), TD_DEFS[_k]['cost'], TD_CARDS.index(_k)))
     TD_PRODUCERS = tuple(k for k in TD_CARDS if 'prod' in TD_DEFS[k])
 
@@ -15131,7 +15146,7 @@ def _td_install_orig_unique():
 
 
 _td_install_orig_unique()
-_td_install_extra_facilities()
+_td_install_new_facilities()
 
 
 def td_skill_full(kind, star):
