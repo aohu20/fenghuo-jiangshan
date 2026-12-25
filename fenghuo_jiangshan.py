@@ -32,11 +32,11 @@ RIVER_Y0, RIVER_Y1 = 292, 388
 RIVER_BX0, RIVER_BX1 = 560, 730
 
 LEGION_CAP = 200
-VER = '3.90'
+VER = '3.91'
 UPDATE_TOPIC = 'fhjs-update-k9m2x7'
 UPDATE_MANIFEST_URL = 'https://ntfy.sh/' + UPDATE_TOPIC + '/json?poll=1&since=all'
 UPDATE_SOURCES = [
-    'https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@3.90/update.json',
+    'https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@3.91/update.json',
     'https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/update.json',
     'https://ghproxy.net/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/update.json',
     'https://gh-proxy.com/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/update.json',
@@ -9106,33 +9106,16 @@ def td_skill_short(kind, star):
 
 
 def td_skill_desc(kind, star):
-    sk = {
-        'mg': ('穿甲连射：每5发打出穿透弹', '穿甲强化：穿透弹伤害翻倍且每4发触发', '弹幕风暴：每6秒扫射全排敌人'),
-        'mortar': ('双发炮击：每次额外轰击1个目标', '三发覆盖：额外再轰1个目标并增伤', '火雨风暴：每5秒自动覆盖4个目标'),
-        'wall': ('荆棘沙袋：反弹近战伤害', '钢铁荆棘：反伤翻倍并减速敌人', '钢铁壁垒：耐久×2并使敌人持续减速'),
-        'barracks': ('老兵班组：可派驻3名步兵', '精锐班组：可派驻4名并增伤', '特种部队：全员精锐，血量伤害翻倍'),
-        'watch': ('雷达增伤：相邻增伤30%', '战术指挥：相邻增伤45%', '全图指挥：全图友方伤害+50%'),
-        'hospital': ('战地护盾：范围150内器械获得20%-40%护盾并自动回充', '高效维修：维修速度翻倍', '战场复活：每4秒全体修理、护盾充能并修复指挥部'),
-        'missile': ('双联导弹：每次齐射2枚', '三联储弹：每次齐射3枚', '核弹头：每4秒核爆最大敌群'),
-    }
     if star < 1:
         return '未解锁：在图鉴升阶后可在战斗中使用'
-    if kind in sk:
-        if star < 2:
-            return '★1基础形态：升2阶解锁技能'
-        if star < 3:
-            return '★2技能：' + sk[kind][0] + '（3阶增强）'
-        if star < 5:
-            return '★3增强：' + sk[kind][1] + '（5阶觉醒）'
-        return '★5终极：' + sk[kind][2]
     _sf = TD_SKILL_FULL[kind]
     if star < 2:
-        return '★1基础形态：升2阶解锁技能'
+        return '★1 ' + _sf[0]
     if star < 3:
-        return '★2技能：' + _sf[1] + '（3阶增强）'
+        return '★2 ' + _sf[1] + '（3阶增强）'
     if star < 5:
-        return '★3增强：' + _sf[2] + '（5阶觉醒）'
-    return '★5终极：' + _sf[4]
+        return '★3 ' + _sf[2] + '（5阶觉醒）'
+    return '★5 ' + _sf[4]
 
 
 def td_cell(col, row):
@@ -9658,6 +9641,13 @@ def td_cast_ult(T, d, from_bean=False):
     _ske = td_skin_eff(_real)
     _skm = float(_ske.get('ult_dmg', 1.0))
     _skd = float(_ske.get('ult_dur', 1.0))
+    _mu = TD_NEW_META.get(_real) or TD_ORIG_TUNE.get(_real) or {}
+    _um = float(_mu.get('ult_mul', 1.0) or 1.0)
+    _ud = float(_mu.get('ult_dur', 1.0) or 1.0)
+    _ue = int(_mu.get('ult_extra', 0) or 0)
+    _skm *= _um
+    _skd *= _ud
+    _un = TD_ULT_NAME.get(_real, '终极技能')
     _skw = _skm > 1.001
     _skfx = '·装扮' if _skw else ''
     if kind == 'trap':
@@ -9670,21 +9660,21 @@ def td_cast_ult(T, d, from_bean=False):
         if not es:
             es = [e for e in T['enemies'] if e['hp'] > 0]
         es.sort(key=lambda e: e['x'])
-        for e in es[:4]:
+        for e in es[:4 + _ue]:
             nd = D['dmg'] * sm * 1.6 * _skm
             e['killer'] = 'mg'
             td_enemy_damage(e, nd)
             td_set_dmg(T, e['x'], e['y'], nd, '#ffe27a')
             e['hit'] = 0.14
             T['projs'].append({'x0': x, 'y0': y + random.uniform(-8, 8), 'x1': e['x'], 'y1': e['y'], 't': 0.0, 'dur': 0.16, 'arc': 0.0, 'src': 'mg'})
-        td_fx(T, 'text', x, y - 38, '狂暴弹链%s！' % _skfx, 1.0)
+        td_fx(T, 'text', x, y - 38, _un + '%s！' % _skfx, 1.0)
     elif kind == 'mortar':
         d['ult_buff'] = 8.0 * _skd
-        es = sorted([e for e in T['enemies'] if e['hp'] > 0], key=lambda e: e['x'])[:3]
+        es = sorted([e for e in T['enemies'] if e['hp'] > 0], key=lambda e: e['x'])[:3 + _ue]
         for e in es:
             T['projs'].append({'x0': x + random.uniform(-10, 10), 'y0': y - 10, 'x1': e['x'] + random.uniform(-14, 14), 'y1': e['y'] + random.uniform(-14, 14), 't': 0.0, 'dur': 0.6,
                                'arc': 100.0, 'hitdmg': D['dmg'] * sm * 1.5 * _skm, 'splash': 50.0 + (12.0 if _skw else 0.0), 'tg': e, 'src': 'mortar'})
-        td_fx(T, 'text', x, y - 38, '急速炮击%s！' % _skfx, 1.0)
+        td_fx(T, 'text', x, y - 38, _un + '%s！' % _skfx, 1.0)
     elif kind == 'wall':
         d['hp'] = min(d['maxhp'], d.get('hp', d['maxhp']) + d['maxhp'] * (0.7 if _skw else 0.5))
         d['invuln'] = 6.0 * _skd
@@ -9698,13 +9688,13 @@ def td_cast_ult(T, d, from_bean=False):
         for o in T['soldiers']:
             if o['src'] == d['id'] and o['hp'] > 0:
                 o['hp'] = o['maxhp']
-        td_fx(T, 'text', x, y - 38, '火力支援%s！' % _skfx, 1.0)
+        td_fx(T, 'text', x, y - 38, _un + '%s！' % _skfx, 1.0)
     elif kind == 'watch':
         T['jam_t'] = 6.0 * _skd
         for e in T['enemies']:
             if e['hp'] > 0:
                 e['slow_t'] = max(e.get('slow_t', 0.0), 2.4 * _skd)
-        td_fx(T, 'text', TD_W / 2, 64, '信号干扰%s！全场敌人减速 %d%%（%.1f秒）' % (_skfx, 70 if _skw else 60, T['jam_t']), 1.4)
+        td_fx(T, 'text', TD_W / 2, 64, _un + '%s！全场敌人减速 %d%%（%.1f秒）' % (_skfx, 70 if _skw else 60, T['jam_t']), 1.4)
     elif kind == 'hospital':
         for o in T['defs']:
             o['hp'] = max(float(o.get('hp', 0.0)), float(o.get('maxhp', o.get('hp', 1.0))))
@@ -9719,13 +9709,13 @@ def td_cast_ult(T, d, from_bean=False):
                 o['shp'] = _cap
                 o['sh_t'] = 0.0
         T['base_hp'] = min(100, T['base_hp'] + (30 if _skw else 20))
-        td_fx(T, 'text', x, y - 38, '战地护盾%s！' % _skfx, 1.0)
+        td_fx(T, 'text', x, y - 38, _un + '%s！' % _skfx, 1.0)
     elif kind == 'missile':
         es = sorted([e for e in T['enemies'] if e['hp'] > 0], key=lambda e: e['x'])
-        for e in es[:8]:
+        for e in es[:8 + _ue]:
             T['projs'].append({'x0': e['x'] + random.uniform(-24, 24), 'y0': -60.0, 'x1': e['x'], 'y1': e['y'], 't': 0.0, 'dur': 0.42, 'arc': 0.0,
                                'missile': True, 'hitdmg': D['dmg'] * sm * 2.2 * _skm, 'splash': 46.0 + (14.0 if _skw else 0.0), 'tg': e, 'src': 'missile'})
-        td_fx(T, 'text', x, y - 38, '导弹雨%s！' % _skfx, 1.0)
+        td_fx(T, 'text', x, y - 38, _un + '%s！' % _skfx, 1.0)
     elif kind == 'flamer':
         d['ult_buff'] = 8.0 * _skd
         for e in T['enemies']:
@@ -9737,7 +9727,7 @@ def td_cast_ult(T, d, from_bean=False):
                 e['hit'] = 0.2
                 e['slow_t'] = max(e.get('slow_t', 0.0), 3.0 * _skd)
                 T['projs'].append({'x0': x, 'y0': y, 'x1': e['x'], 'y1': e['y'], 't': 0.0, 'dur': 0.3, 'arc': 0.0, 'src': 'flamer'})
-        td_fx(T, 'text', x, y - 38, '火海%s！' % _skfx, 1.0)
+        td_fx(T, 'text', x, y - 38, _un + '%s！' % _skfx, 1.0)
     elif kind == 'laser':
         _rowes = sorted([e for e in T['enemies'] if e['row'] == d['row'] and e['hp'] > 0], key=lambda e: e['x'])
         if not _rowes:
@@ -9749,7 +9739,7 @@ def td_cast_ult(T, d, from_bean=False):
             td_set_dmg(T, e['x'], e['y'], nd, '#5fe8ff')
             e['hit'] = 0.2
         T['projs'].append({'x0': x, 'y0': y, 'x1': TD_W - 10, 'y1': y, 't': 0.0, 'dur': 0.55, 'arc': 0.0, 'src': 'laser'})
-        td_fx(T, 'text', x, y - 38, '超载射线%s！' % _skfx, 1.0)
+        td_fx(T, 'text', x, y - 38, _un + '%s！' % _skfx, 1.0)
     elif kind == 'tesla':
         for e in T['enemies']:
             if e['hp'] > 0:
@@ -9760,18 +9750,18 @@ def td_cast_ult(T, d, from_bean=False):
                 e['hit'] = 0.2
                 e['slow_t'] = max(e.get('slow_t', 0.0), 1.5 * _skd)
                 T['projs'].append({'x0': x, 'y0': y, 'x1': e['x'], 'y1': e['y'], 't': 0.0, 'dur': 0.25, 'arc': 0.0, 'src': 'tesla'})
-        td_fx(T, 'text', x, y - 38, '雷暴%s！' % _skfx, 1.0)
+        td_fx(T, 'text', x, y - 38, _un + '%s！' % _skfx, 1.0)
     elif kind == 'sniper':
         es = sorted([e for e in T['enemies'] if e['hp'] > 0], key=lambda e: -e['hp'])
         if es:
             e = es[0]
-            nd = D['dmg'] * sm * 5.0 * (1.4 if _skw else 1.0)
+            nd = D['dmg'] * sm * 5.0 * (1.4 if _skw else 1.0) * _skm
             e['killer'] = 'sniper'
             td_enemy_damage(e, nd)
             td_set_dmg(T, e['x'], e['y'], nd, '#ffd35a')
             e['hit'] = 0.3
             T['projs'].append({'x0': x, 'y0': y, 'x1': e['x'], 'y1': e['y'], 't': 0.0, 'dur': 0.2, 'arc': 0.0, 'src': 'sniper'})
-        td_fx(T, 'text', x, y - 38, '斩首%s！' % _skfx, 1.0)
+        td_fx(T, 'text', x, y - 38, _un + '%s！' % _skfx, 1.0)
     elif kind == 'icetower':
         for e in T['enemies']:
             if e['hp'] > 0:
@@ -9782,13 +9772,13 @@ def td_cast_ult(T, d, from_bean=False):
                 e['slow_t'] = max(e.get('slow_t', 0.0), 5.0 * _skd)
                 e['ice_t'] = max(e.get('ice_t', 0.0), 5.0 * _skd)
         T['projs'].append({'x0': x, 'y0': y, 'x1': TD_W - 10, 'y1': y, 't': 0.0, 'dur': 0.5, 'arc': 0.0, 'src': 'icetower'})
-        td_fx(T, 'text', x, y - 38, '冰封千里%s！' % _skfx, 1.0)
+        td_fx(T, 'text', x, y - 38, _un + '%s！' % _skfx, 1.0)
     elif kind == 'cannon':
-        es = sorted([e for e in T['enemies'] if e['hp'] > 0], key=lambda e: e['x'])[:6]
+        es = sorted([e for e in T['enemies'] if e['hp'] > 0], key=lambda e: e['x'])[:6 + _ue]
         for e in es:
             T['projs'].append({'x0': x + random.uniform(-10, 10), 'y0': y - 8, 'x1': e['x'] + random.uniform(-16, 16), 'y1': e['y'] + random.uniform(-16, 16), 't': 0.0, 'dur': 0.55,
                                'arc': 110.0, 'hitdmg': D['dmg'] * sm * 2.2 * _skm, 'splash': 90.0 * _skm, 'tg': e, 'src': 'cannon'})
-        td_fx(T, 'text', x, y - 38, '重炮轰击%s！' % _skfx, 1.0)
+        td_fx(T, 'text', x, y - 38, _un + '%s！' % _skfx, 1.0)
     elif kind == 'minigun':
         d['ult_buff'] = 10.0 * _skd
         for e in T['enemies']:
@@ -9798,37 +9788,37 @@ def td_cast_ult(T, d, from_bean=False):
                 td_enemy_damage(e, nd)
                 td_set_dmg(T, e['x'], e['y'], nd, '#9be37a')
                 T['projs'].append({'x0': x, 'y0': y, 'x1': e['x'], 'y1': e['y'], 't': 0.0, 'dur': 0.1, 'arc': 0.0, 'src': 'minigun'})
-        td_fx(T, 'text', x, y - 38, '枪林弹雨%s！' % _skfx, 1.0)
+        td_fx(T, 'text', x, y - 38, _un + '%s！' % _skfx, 1.0)
     elif kind == 'bunker':
         d['hp'] = d['maxhp']
         d['invuln'] = 8.0 * _skd
         d['ult_buff'] = 8.0 * _skd
-        td_fx(T, 'ring', x, y, '堡垒加固%s！' % _skfx, 0.9, 64.0)
+        td_fx(T, 'ring', x, y, _un + '%s！' % _skfx, 0.9, 64.0)
     elif kind == 'minefield':
-        es = sorted([e for e in T['enemies'] if e['hp'] > 0], key=lambda e: e['x'])[:8]
+        es = sorted([e for e in T['enemies'] if e['hp'] > 0], key=lambda e: e['x'])[:8 + _ue]
         for e in es:
             T['projs'].append({'x0': x + random.uniform(-10, 10), 'y0': y, 'x1': e['x'] + random.uniform(-12, 12), 'y1': e['y'] + random.uniform(-12, 12), 't': 0.0, 'dur': 0.35,
                                'arc': 20.0, 'hitdmg': D['dmg'] * sm * 3.2 * _skm, 'splash': 76.0 * _skm, 'tg': e, 'src': 'minefield'})
-        td_fx(T, 'text', x, y - 38, '雷海%s！' % _skfx, 1.0)
+        td_fx(T, 'text', x, y - 38, _un + '%s！' % _skfx, 1.0)
     elif kind == 'signal':
         T['speed_boost_t'] = 8.0 * _skd
-        td_fx(T, 'text', TD_W / 2, 64, '雷达增幅%s！全场攻速 +%d%%（%.1f秒）' % (_skfx, 75 if _skw else 50, T['speed_boost_t']), 1.4)
+        td_fx(T, 'text', TD_W / 2, 64, _un + '%s！全场攻速 +%d%%（%.1f秒）' % (_skfx, 75 if _skw else 50, T['speed_boost_t']), 1.4)
     elif kind == 'artillery':
-        es = sorted([e for e in T['enemies'] if e['hp'] > 0], key=lambda e: e['x'])[:8]
+        es = sorted([e for e in T['enemies'] if e['hp'] > 0], key=lambda e: e['x'])[:8 + _ue]
         for e in es:
             T['projs'].append({'x0': x + random.uniform(-12, 12), 'y0': y - 10, 'x1': e['x'] + random.uniform(-14, 14), 'y1': e['y'] + random.uniform(-14, 14), 't': 0.0, 'dur': 0.65,
                                'arc': 120.0, 'hitdmg': D['dmg'] * sm * 2.0 * _skm, 'splash': 72.0 * _skm, 'tg': e, 'src': 'artillery'})
-        td_fx(T, 'text', x, y - 38, '万箭齐发%s！' % _skfx, 1.0)
+        td_fx(T, 'text', x, y - 38, _un + '%s！' % _skfx, 1.0)
     elif kind == 'drone':
-        es = sorted([e for e in T['enemies'] if e['hp'] > 0], key=lambda e: e['x'])[:8]
+        es = sorted([e for e in T['enemies'] if e['hp'] > 0], key=lambda e: e['x'])[:8 + _ue]
         for e in es:
             T['projs'].append({'x0': x + random.uniform(-16, 16), 'y0': y - 10, 'x1': e['x'] + random.uniform(-8, 8), 'y1': e['y'] + random.uniform(-8, 8), 't': 0.0, 'dur': 0.5,
                                'arc': 0.0, 'hitdmg': D['dmg'] * sm * 3.0 * _skm, 'splash': 40.0 * _skm, 'tg': e, 'src': 'drone'})
-        td_fx(T, 'text', x, y - 38, '无人机群%s！' % _skfx, 1.0)
+        td_fx(T, 'text', x, y - 38, _un + '%s！' % _skfx, 1.0)
     elif kind in TD_PRODUCERS:
-        td_prod_payout(T, d, 8.0 * _skm, False, True, '紧急补给%s' % _skfx)
+        td_prod_payout(T, d, 8.0 * _skm, False, True, _un + _skfx)
         d['prod_boost'] = 8.0 * _skd
-        td_fx(T, 'ring', x, y, '', 0.8, 64.0)
+        td_fx(T, 'ring', x, y, _un + _skfx, 0.8, 64.0)
     td_snd('boom' if kind in ('mortar', 'missile', 'cannon', 'minefield', 'artillery', 'drone', 'flamer') else 'click', 0.08)
     return True
 
@@ -10309,7 +10299,11 @@ def td_update(T, dt):
             if d['cd'] <= 0:
                 _ske = td_skin_eff_fast(d['kind'])
                 _skdm = 1.0 + float(_ske.get('dmg', 0.0))
-                _krng = D['range'] * (1.0 + float(_ske.get('range', 0.0)))
+                _mfd = TD_NEW_META.get(d['kind']) or TD_ORIG_TUNE.get(d['kind']) or {}
+                _fdmg = float(_mfd.get('sk_dmg', 0.0) or 0.0)
+                _fspd = float(_mfd.get('sk_spd', 0.0) or 0.0)
+                _frng = float(_mfd.get('sk_rng', 0.0) or 0.0)
+                _krng = D['range'] * (1.0 + float(_ske.get('range', 0.0)) + max(0, st - 1) * _frng)
                 cand = []
                 for e in T['enemies']:
                     if e.get('hp', 0) <= 0:
@@ -10323,8 +10317,8 @@ def td_update(T, dt):
                     tg = min(cand, key=lambda e: e['x'])
                     _ub = d.get('ult_buff', 0.0) > 0
                     _am = aura.get(d['id'], 1.0)
-                    _sm = td_star_mul(st) * _am * _skdm
-                    _spd = (1.0 + spd_aura.get(d['id'], 0.0) + (1.5 if T.get('speed_boost_t', 0.0) > 0 else 0.0) + float(_ske.get('spd', 0.0))) * td_world_spd_mul(T.get('world'))
+                    _sm = td_star_mul(st) * _am * _skdm * (1.0 + max(0, st - 1) * _fdmg)
+                    _spd = (1.0 + spd_aura.get(d['id'], 0.0) + (1.5 if T.get('speed_boost_t', 0.0) > 0 else 0.0) + float(_ske.get('spd', 0.0)) + max(0, st - 1) * _fspd) * td_world_spd_mul(T.get('world'))
                     _nk = _dk
                     d['flash'] = 0.08
                     d['shotn'] = d.get('shotn', 0) + 1
@@ -10997,13 +10991,90 @@ def td_col_mix(a, b, t):
         return a
 
 
+_TD_SIG_CACHE = {}
+
+
+def _td_sig_specs(kind):
+    _c = _TD_SIG_CACHE.get(kind)
+    if _c is not None:
+        return _c
+    _m = TD_NEW_META.get(kind)
+    if not _m:
+        return []
+    _idx = int(_m.get('idx', 0)) % 300
+    _ab = (_idx % 6) * 5 + ((_idx // 6) % 5)
+    _c3 = (_idx // 30) % 10
+    _s = []
+    _xa = float(_ab % 10) * 0.9
+    _ya = float(_ab // 10) * 1.2
+    _hpts = [-42, 6, -36 - _xa, -18, -20, -33 - _ya * 0.5, 8 + _xa, -37 - _ya, 31 + _ya * 0.4, -24, 40 + _xa * 0.5, -4, 30, 22, 12 - _xa, 27, -18, 24 - _ya * 0.4, -44 - _ya * 0.3, 12]
+    _s.append(('p',) + tuple(round(v, 1) for v in _hpts) + ('', 'ACC', 1))
+    if _c3 == 0:
+        _s.append(('p', 34, -14, 42, -8, 34, -2, 26, -8, 'ACC', 'OUT', 1))
+    elif _c3 == 1:
+        _s.append(('r', 28, -14, 40, -2, 'ALT', 'OUT', 1))
+    elif _c3 == 2:
+        _s.append(('l', 26, -12, 42, -4, 'HI', 3))
+    elif _c3 == 3:
+        _s.append(('o', 28, -14, 42, 0, 'DK', 'ACC', 1))
+    elif _c3 == 4:
+        _s.append(('p', 26, -12, 42, -8, 26, -4, 'ALT', 'OUT', 1))
+    elif _c3 == 5:
+        _s.append(('p', 24, -14, 30, -14, 30, -10, 42, -10, 42, -6, 30, -6, 30, -2, 24, -2, 'ACC', 'OUT', 1))
+    elif _c3 == 6:
+        _s.append(('p', 26, -14, 30, -8, 26, -2, 'HI', 'OUT', 1))
+    elif _c3 == 7:
+        _s.append(('o', 28, -15, 34, -9, 'ALT', 'OUT', 1))
+    elif _c3 == 8:
+        _s.append(('l', 30, -14, 30, -2, 'ACC', 3))
+    else:
+        _s.append(('p', 28, -14, 38, -14, 42, -8, 38, -2, 28, -2, 24, -8, 'DK', 'OUT', 1))
+    _TD_SIG_CACHE[kind] = _s
+    return _s
+
+
+def td_sig_prims(kind, alt, acc, mid, hi, dk, out):
+    _cm = {'ALT': alt, 'ACC': acc, 'MID': mid, 'HI': hi, 'DK': dk, 'OUT': out}
+    _o = []
+    for _p in _td_sig_specs(kind):
+        _t = _p[0]
+        if _t == 'p':
+            _pts = _p[1:-3]
+            _o.append(('p',) + tuple(_pts) + (_cm.get(_p[-3], _p[-3]), _cm.get(_p[-2], _p[-2]), _p[-1]))
+        elif _t == 'l':
+            _o.append(('l', _p[1], _p[2], _p[3], _p[4], _cm.get(_p[5], _p[5]), _p[6]))
+        else:
+            _o.append((_t, _p[1], _p[2], _p[3], _p[4], _cm.get(_p[5], _p[5]), _cm.get(_p[6], _p[6]), _p[7]))
+    return _o
+
+
+def td_draw_prim_list(cv, prims, x, y, s):
+    for _p in prims:
+        _t = _p[0]
+        if _t == 'r':
+            cv.create_rectangle(x + _p[1] * s, y + _p[2] * s, x + _p[3] * s, y + _p[4] * s, fill=_p[5], outline=_p[6], width=_p[7])
+        elif _t == 'o':
+            cv.create_oval(x + _p[1] * s, y + _p[2] * s, x + _p[3] * s, y + _p[4] * s, fill=_p[5], outline=_p[6], width=_p[7])
+        elif _t == 'l':
+            cv.create_line(x + _p[1] * s, y + _p[2] * s, x + _p[3] * s, y + _p[4] * s, fill=_p[5], width=_p[6], capstyle='round')
+        elif _t == 'p':
+            _q = []
+            for _ci in range(1, len(_p) - 3, 2):
+                _q.append(x + _p[_ci] * s); _q.append(y + _p[_ci + 1] * s)
+            cv.create_polygon(_q, fill=_p[-3], outline=_p[-2], width=_p[-1])
+
+
+def td_sig_draw(cv, kind, x, y, s, alt, acc, mid, hi, dk, out):
+    td_draw_prim_list(cv, td_sig_prims(kind, alt, acc, mid, hi, dk, out), x, y, s)
+
+
 def td_draw_new_trail(cv, kind, qx, qy, px, py, sc=1.0):
     meta = TD_NEW_META.get(kind)
     if not meta:
         return
     acc = meta['acc']
     alt = meta['alt']
-    pat = int(meta.get('trail', 0)) % 5
+    pat = int(meta.get('trail', 0)) % 10
     dx, dy = px - qx, py - qy
     dd = math.hypot(dx, dy)
     if dd < 1.0:
@@ -11033,12 +11104,96 @@ def td_draw_new_trail(cv, kind, qx, qy, px, py, sc=1.0):
             a = 4.5 * sc
             for sg in (-1, 1):
                 cv.create_line(tx, ty, tx + nx * a * sg + ux * a * 0.5, ty + ny * a * sg + uy * a * 0.5, fill=(acc if sg > 0 else alt), width=w)
-    else:
+    elif pat == 4:
         for k, rr in ((0.35, 4.2), (0.72, 3.0)):
             tx, ty = qx + dx * k, qy + dy * k
             a = rr * sc
             cv.create_polygon(tx, ty - a, tx + a, ty, tx, ty + a, tx - a, ty, fill='', outline=acc, width=w)
+    elif pat == 5:
+        for i, k in enumerate((0.3, 0.55, 0.8)):
+            tx, ty = qx + dx * k, qy + dy * k
+            off = (2.5 if i % 2 else -2.5) * sc
+            cv.create_line(tx + nx * off, ty + ny * off, tx + nx * off + ux * 5 * sc, ty + ny * off + uy * 5 * sc, fill=acc, width=w, capstyle='round')
+    elif pat == 6:
+        for k in (0.4, 0.75):
+            tx, ty = qx + dx * k, qy + dy * k
+            a = 4.0 * sc
+            cv.create_polygon(tx, ty - a, tx + a, ty, tx, ty + a, tx - a, ty, fill='', outline=alt, width=w)
+    elif pat == 7:
+        for off in (-4.0, 0.0, 4.0):
+            cv.create_line(qx + nx * off * sc, qy + ny * off * sc, px + nx * off * sc, py + ny * off * sc, fill=(acc if off == 0 else alt), width=(w if off == 0 else 1), capstyle='round')
+    elif pat == 8:
+        for k in (0.45, 0.8):
+            tx, ty = qx + dx * k, qy + dy * k
+            a = 4.2 * sc
+            cv.create_line(tx - ux * a + nx * a, ty - uy * a + ny * a, tx, ty, fill=alt, width=w, capstyle='round')
+            cv.create_line(tx - ux * a - nx * a, ty - uy * a - ny * a, tx, ty, fill=acc, width=w, capstyle='round')
+    else:
+        for k in (0.4, 0.75):
+            tx, ty = qx + dx * k, qy + dy * k
+            a = 3.0 * sc
+            cv.create_rectangle(tx - a, ty - a, tx + a, ty + a, outline=acc, width=1)
     cv.create_oval(px - 2.2 * sc, py - 2.2 * sc, px + 2.2 * sc, py + 2.2 * sc, fill=alt, outline=acc, width=1)
+
+
+def td_draw_new_shot(cv, kind, px, py, ux, uy, sc=1.0):
+    meta = TD_NEW_META.get(kind)
+    if not meta:
+        return
+    st = int(meta.get('shot', 0)) % 10
+    acc = meta['acc']; alt = meta['alt']; out = meta['out']; hi = meta['hi']; dk = meta['dk']
+    dd = math.hypot(ux, uy)
+    if dd < 0.001:
+        ux, uy = 1.0, 0.0
+    else:
+        ux, uy = ux / dd, uy / dd
+    nx, ny = -uy, ux
+    r = 6.0 * sc
+
+    def _q(a, b):
+        return px + (ux * a + nx * b) * 1.0, py + (uy * a + ny * b) * 1.0
+
+    if st == 0:
+        cv.create_oval(px - r, py - r, px + r, py + r, fill=hi, outline=out, width=1)
+        cv.create_oval(px - r * 0.4, py - r * 0.4, px + r * 0.4, py + r * 0.4, fill=acc, outline='')
+    elif st == 1:
+        _pts = []
+        for a, b in ((r * 1.35, 0), (0, r), (-r, 0), (0, -r)):
+            _x, _y = _q(a, b); _pts += [_x, _y]
+        cv.create_polygon(_pts, fill=acc, outline=out, width=1)
+    elif st == 2:
+        _pts = []
+        for a, b in ((r * 1.55, 0), (-r * 0.75, r * 0.9), (-r * 0.25, 0), (-r * 0.75, -r * 0.9)):
+            _x, _y = _q(a, b); _pts += [_x, _y]
+        cv.create_polygon(_pts, fill=alt, outline=out, width=1)
+    elif st == 3:
+        cv.create_polygon(px - r * 0.8, py - r * 0.8, px + r * 0.8, py - r * 0.8, px + r * 0.8, py + r * 0.8, px - r * 0.8, py + r * 0.8, fill=alt, outline=out, width=1)
+    elif st == 4:
+        for a in (-r, 0.0, r):
+            _x, _y = _q(a, 0)
+            cv.create_oval(_x - 2.2 * sc, _y - 2.2 * sc, _x + 2.2 * sc, _y + 2.2 * sc, fill=(acc if a == 0 else alt), outline=out)
+    elif st == 5:
+        cv.create_line(px - nx * r, py - ny * r, px + nx * r, py + ny * r, fill=acc, width=max(1, int(round(2 * sc))), capstyle='round')
+        cv.create_line(px - ux * r, py - uy * r, px + ux * r, py + uy * r, fill=alt, width=max(1, int(round(sc))), capstyle='round')
+    elif st == 6:
+        cv.create_oval(px - r, py - r, px + r, py + r, fill='', outline=acc, width=max(2, int(round(2 * sc))))
+        cv.create_oval(px - 1.8 * sc, py - 1.8 * sc, px + 1.8 * sc, py + 1.8 * sc, fill=alt, outline='')
+    elif st == 7:
+        for b in (-r * 0.8, r * 0.8):
+            _x1, _y1 = _q(r * 0.9, b)
+            _x2, _y2 = _q(-r * 0.5, b * 1.6)
+            _x3, _y3 = _q(-r * 0.2, b * 0.6)
+            cv.create_polygon(_x1, _y1, _x2, _y2, _x3, _y3, fill=alt, outline=out, width=1)
+    elif st == 8:
+        _pts = []
+        for a, b in ((r, 0), (r * 0.5, r * 0.85), (-r * 0.5, r * 0.85), (-r, 0), (-r * 0.5, -r * 0.85), (r * 0.5, -r * 0.85)):
+            _x, _y = _q(a, b); _pts += [_x, _y]
+        cv.create_polygon(_pts, fill=dk, outline=acc, width=1)
+    else:
+        _pts = []
+        for a, b in ((r * 1.3, 0), (0, r * 0.8), (-r * 0.3, 0), (0, -r * 0.8), (-r * 1.1, r * 0.4)):
+            _x, _y = _q(a, b); _pts += [_x, _y]
+        cv.create_line(*_pts, fill=acc, width=max(1, int(round(2 * sc))), capstyle='round', joinstyle='round')
 
 
 _TD_COMPACT_CACHE = {}
@@ -11112,6 +11267,7 @@ def td_compact_prims(kind, flash=False, pal=None, level=1):
         else:
             g2([(-12, 2), (0, -12), (12, 2), (0, 10)], col, out, 2); l2(8, 0, 28 + v % 3, -4, acc, 3)
         o2(18, 10, 30, 22, out, acc, 1)
+        Q.extend(td_sig_prims(kind, alt, acc, mid, hi, dk, out))
         return Q
     P = []
     def R(a, b, c, d, fill, outline=None, w=1):
@@ -11158,6 +11314,7 @@ def td_compact_prims(kind, flash=False, pal=None, level=1):
     else:
         G([(-12, 2), (0, -12), (12, 2), (0, 10)], col, out, 2); O(-4, -2, 4, 6, acc, out, 1); L(8, 0, 28 + v % 3, -4, out, 3)
     L(-15, 21, 15, 21, acc, 2)
+    P.extend(td_sig_prims(kind, alt, acc, mid, hi, dk, out))
     return P
 
 
@@ -11498,6 +11655,7 @@ def td_draw_new_fac(cv, kind, x, y, flash=False, s=1.0, pal=None, compact=False)
         R(-24, 2, 24, 22, mid, out, 2)
         O(-10, -16, 10, 4, acc, out, 2)
         P([(-14, 0), (0, -24), (14, 0)], alt, out, 1)
+    td_sig_draw(cv, kind, x, y, s, alt, acc, mid, hi, dk, out)
     for j in range(5):
         px = -24 + j * 12
         O(px - 3, 17 - 3, px + 3, 17 + 3, acc if j <= ch else dk, out, 1)
@@ -12161,6 +12319,7 @@ def td_draw_new_card_art(cv, kind, cx, cy, locked=False, flash=False, col=None, 
     else:
         P([(0, -16), (16, 0), (0, 16), (-16, 0)], col, out, 2)
         O(-4, -4, 4, 4, acc, out, 1)
+    td_sig_draw(cv, kind, cx, cy + 5.0 * k, 0.47 * k, alt, acc, mid, hi, dk, out)
 
 
 def td_draw_card_icon(cv, kind, cx, cy, scale=1.5, locked=False, flash=False, simple=False):
@@ -13067,6 +13226,9 @@ def td_draw_game(T):
             cv.create_line(_qx, _qy, _px, _py, fill=(_tl0 or '#fffbe0'), width=1, capstyle='round')
             cv.create_oval(_px - 2, _py - 2, _px + 2, _py + 2, fill='#ffe9a0', outline=(_td0 or '#b07a1a'))
         if _src0 in TD_NEW_META:
+            _dxs = _x1 - _x0
+            _dys = _y1 - _y0
+            td_draw_new_shot(cv, _src0, _px, _py, _dxs, _dys, 1.0)
             _nqx, _nqy = _pt(max(0.0, pr - 0.28))
             td_draw_new_trail(cv, _src0, _nqx, _nqy, _px, _py, 1.0)
     for gp in T.get('eprojs', []):
@@ -14727,6 +14889,7 @@ def td_draw_demo(cv, kind, dm, bx, by, sc=1.0, star=None):
             cv.create_line(X(_qx), Y(_qy), X(_px), Y(_py), fill='#ffcf7a', width=max(2, int(round(3 * sc))), capstyle='round')
             cv.create_line(X(_qx), Y(_qy), X(_px), Y(_py), fill='#fffbe0', width=max(1, int(round(1.2 * sc))), capstyle='round')
         if _rk in TD_NEW_META:
+            td_draw_new_shot(cv, _rk, X(_px), Y(_py), X(_x1) - X(_x0), Y(_y1) - Y(_y0), sc * 0.82)
             _nqx, _nqy = _dpt(max(0.0, pr - 0.28))
             td_draw_new_trail(cv, _rk, X(_nqx), Y(_nqy), X(_px), Y(_py), sc)
     for f in dm['fx']:
@@ -14781,6 +14944,7 @@ TD_ORIG_CARDS = list(TD_CARDS)
 TD_ORIG_SET = set(TD_ORIG_CARDS)
 TD_NEW_CARDS = []
 TD_NEW_META = {}
+TD_ORIG_TUNE = {}
 
 
 def td_new_style_cols(idx):
@@ -14827,7 +14991,11 @@ _CAT_ARCHES = {
     '一次性设施': ('trap', 'onegun'), '火焰喷射': ('flamer',),
 }
 _CAT_SUFFIX = {'mg': '机枪', 'minigun': '加特林', 'mortar': '迫击炮', 'cannon': '榴弹炮', 'artillery': '火箭炮', 'missile': '导弹井', 'minefield': '地雷阵', 'drone': '无人机', 'sniper': '狙击哨', 'laser': '激光塔', 'icetower': '寒冰塔', 'tesla': '电磁塔', 'barracks': '兵营', 'watch': '瞭望塔', 'wall': '沙袋', 'bunker': '碉堡', 'hospital': '医院', 'signal': '雷达', 'depot': '补给站', 'oilfield': '油田', 'factory': '军工厂', 'exchange': '交易所', 'armory': '兵工厂', 'treasury': '军费站', 'trap': '陷阱', 'onegun': '炮楼', 'flamer': '喷火堡'}
-_R_PREFIX = {1: ('民兵', '简易', '试验', '铁皮', '木制'), 2: ('制式', '强化', '战地', '联合', '坚固'), 3: ('精准', '寒铁', '烈焰', '风暴', '战术'), 4: ('雷霆', '苍穹', '暗影', '曙光', '荣耀'), 5: ('极光', '星火', '紫电', '龙鳞', '传说')}
+_CODE_A = ('玄', '星', '苍', '天', '极', '赤', '幽', '霜', '雷', '光', '曜', '岚', '烬', '澜', '霆', '幻', '冥', '霓', '曦', '渊')
+_CODE_B = ('枢', '隼', '鲸', '核', '蛛', '蝎', '凰', '麒', '狼', '鲨', '蝶', '鸢', '豹', '犀', '鹰')
+_SK_WORDS2 = ('裂变', '超频', '精准', '聚能', '霜蚀', '熔核', '磁暴', '星轨', '脉冲', '穹顶')
+_SK_WORDS3 = ('增幅', '连锁', '破甲', '过载', '共振', '折射', '齐射', '冻结', '灼烧', '狙击')
+_ULT_WORDS = ('终焉', '星陨', '穹裂', '超频', '湮灭', '天罚', '凌光', '渊潮', '幻域', '雷狱', '裂空', '永夜')
 
 
 def _td_install_extra_facilities():
@@ -14846,14 +15014,21 @@ def _td_install_extra_facilities():
         _archs = _CAT_ARCHES[_cat]
         for _i in range(25):
             _r = _i // 5 + 1
-            _pref = _R_PREFIX[_r][_i % 5]
             _arch = _archs[_i % len(_archs)]
             _key = 'x%02d%02d' % (_ci, _i)
-            _name = _pref + _CAT_SUFFIX[_arch]
             _idx = _ci * 25 + _i
+            _name = _CODE_A[_idx % 20] + _CODE_B[_idx // 20] + _CAT_SUFFIX[_arch]
             _c1, _c2, _c3 = td_new_style_cols(_idx)
             _dout = td_col_mix(_c1, '#061018', 0.62)
-            TD_NEW_META[_key] = {'idx': _idx, 'v': _i, 'chassis': _i % 5, 'turret': (_i // 5) % 5, 'trail': _idx % 5,
+            _sk_dmg = round(0.010 + (_idx % 30) * 0.001, 4)
+            _sk_spd = round(0.006 + ((_idx // 30) % 10) * 0.002, 4)
+            _sk_rng = round(0.004 + (_idx % 5) * 0.002, 4)
+            _ult_mul = round(1.04 + ((_idx // 10) % 30) * 0.01, 3)
+            _ult_dur = round(0.85 + ((_idx // 30) % 10) * 0.03, 3)
+            _ult_extra = int(_idx % 4)
+            TD_NEW_META[_key] = {'idx': _idx, 'v': _i, 'chassis': _i % 5, 'turret': (_i // 5) % 5, 'trail': _idx % 10,
+                                 'shot': (_idx // 10) % 10, 'sk_dmg': _sk_dmg, 'sk_spd': _sk_spd, 'sk_rng': _sk_rng,
+                                 'ult_mul': _ult_mul, 'ult_dur': _ult_dur, 'ult_extra': _ult_extra,
                                  'col': _c1, 'acc': _c2, 'alt': _c3, 'out': _dout,
                                  'hi': td_col_mix(_c1, '#ffffff', 0.58), 'dk': td_col_mix(_c1, _dout, 0.55),
                                  'mid': td_col_mix(_c1, _dout, 0.25)}
@@ -14882,9 +15057,17 @@ def _td_install_extra_facilities():
             TD_SHARD_COL[_key] = TD_CAT_COL.get(_cat, TD_SHARD_COL.get(_arch, '#c9a25a'))
             TD_DTYPE[_key] = TD_DTYPE.get(_arch, 'rifle')
             TD_SKIN_TP[_key] = TD_SKIN_TP.get(_arch, 'rifle')
-            TD_SKILL_FULL[_key] = TD_SKILL_FULL[_arch]
-            TD_ULT_NAME[_key] = TD_ULT_NAME.get(_arch, '终极技能')
-            TD_ULT_DESC[_key] = TD_ULT_DESC.get(_arch, TD_ULT_DESC['mg'])
+            _s2n = _name + '·' + _SK_WORDS2[_idx % 10]
+            _s3n = _name + '·' + _SK_WORDS3[(_idx // 10) % 10]
+            _uname = _name[:2] + '·' + _ULT_WORDS[_idx % 12]
+            _uline = '%s：倍率×%.2f·持续×%.2f·额外+%d' % (_uname, _ult_mul, _ult_dur, _ult_extra)
+            TD_SKILL_FULL[_key] = ('基础形态：%s（%s专属校准：每阶伤害+%.1f%%）' % (B['desc'], _name, _sk_dmg * 100.0),
+                                   '%s：伤害+%.1f%%、射速+%.1f%%（★3继续强化）' % (_s2n, _sk_dmg * 100.0, _sk_spd * 100.0),
+                                   '%s：伤害再+%.1f%%、射程+%.1f%%并触发专属连锁' % (_s3n, _sk_dmg * 200.0, _sk_rng * 100.0),
+                                   '速成开大：种下时%d%%概率自动触发「%s」' % (25 + _idx % 21, _uname),
+                                   '%s：倍率×%.2f·持续×%.2f·额外+%d' % (_uname, _ult_mul, _ult_dur, _ult_extra))
+            TD_ULT_NAME[_key] = _uname
+            TD_ULT_DESC[_key] = _uline
             if _arch in TD_PROD_SPECIAL:
                 TD_PROD_SPECIAL[_key] = TD_PROD_SPECIAL[_arch]
             _sc1 = _c2
@@ -14918,6 +15101,36 @@ def _td_install_extra_facilities():
     TD_PRODUCERS = tuple(k for k in TD_CARDS if 'prod' in TD_DEFS[k])
 
 
+def _td_install_orig_unique():
+    _pult = {'depot': ('补给空投', '立即获得8次产出军费，8秒内产出提速'),
+             'oilfield': ('油脉喷涌', '立即获得8次产出军费，油田持续增产8秒'),
+             'factory': ('流水线总攻', '立即获得8次产出军费，并短暂提升周边产能'),
+             'exchange': ('军需牛市', '立即获得8次当前产出军费，行情持续走高8秒'),
+             'armory': ('兵工全开', '立即获得8次产出军费，兵工厂全速运转8秒'),
+             'treasury': ('金库倾泻', '立即获得8次产出军费，金库持续结算8秒')}
+    for _oi, _k in enumerate(TD_ORIG_CARDS):
+        _nm = TD_DEFS[_k]['name']
+        _un = TD_ULT_NAME.get(_k, '终极技能')
+        if _k in _pult:
+            _un, _ubase = _pult[_k]
+            TD_ULT_NAME[_k] = _un
+            TD_ULT_DESC[_k] = '%s：%s（%s专属）' % (_un, _ubase, _nm)
+        _prob = 30 + (_oi * 3) % 13
+        _sf = list(TD_SKILL_FULL[_k])
+        _sf[0] = '基础形态：%s（%s专属）' % (TD_DEFS[_k]['desc'], _nm)
+        _sf[3] = '速成大招：种下时%d%%概率自动触发「%s」' % (_prob, _un)
+        TD_SKILL_FULL[_k] = tuple(_sf)
+        _td = {'sk_dmg': round(0.012 + (_oi % 9) * 0.003, 4),
+               'sk_spd': round(0.008 + (_oi % 7) * 0.004, 4),
+               'sk_rng': round(0.004 + (_oi % 5) * 0.002, 4),
+               'ult_mul': round(1.05 + (_oi % 11) * 0.02, 3),
+               'ult_dur': round(0.88 + (_oi % 9) * 0.03, 3),
+               'ult_extra': int(_oi % 3)}
+        TD_ORIG_TUNE[_k] = _td
+        TD_ULT_DESC[_k] = TD_ULT_DESC[_k]
+
+
+_td_install_orig_unique()
 _td_install_extra_facilities()
 
 
