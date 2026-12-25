@@ -1,19 +1,35 @@
 {
   "game": "fhjs",
-  "ver": "3.92",
+  "ver": "3.93",
   "date": "2026-12-25",
-  "notes": "保留原始27个设施；全删旧300个并重做200个新设施（n000~n199），按六项标准不重样：名称不重名且无简易/试验后缀；造型为10种底盘×8种冠饰×5种侧翼附件+26类角色武器模块，200种几何轮廓互不重样、不靠换色；攻击为20种炮弹造型×20种拖尾且两两组合唯一；五阶升阶文本与伤害/射速/射程/溅射/光环/产出/治疗/召兵参数独立；大招名称/描述/倍率/持续/目标数全部独立；旧300设施与x键清理、旧存档自动迁移，战斗/图鉴/选卡/卡面/小图标统一新绘制，战斗绘制缓存优化保持帧率。",
-  "url": "https://github.com/aohu20/fenghuo-jiangshan/releases/download/v3.92/fenghuo_jiangshan.py",
+  "notes": "每日迭代：新增第4位主将林岚（游猎将，技能斩首令：8秒内全军火器射程+25%、火器伤害+25%，冷却24秒，择将界面可选）；新增战场建筑通讯站（范围内友军攻速+12%、移速+8%，新的天线造型）；新增大地图事件演武场（当前军团全体补满员，已满员则兵源+12）；完善：鼠标靠近战场建筑显示光环范围，新手引导同步；AI：敌我残兵（血量低于40%）自动撤往己方野战医院疗伤、回至80%后再战，敌军目标选择改为网格近邻优先；帧率：战场光环按帧缓存、障碍物矩形缓存、目标搜索降复杂度，大战场更新耗时下降约8-10%。",
+  "url": "https://github.com/aohu20/fenghuo-jiangshan/releases/download/v3.93/fenghuo_jiangshan.py",
   "mirrors": [
-    "https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@3.92/fenghuo_jiangshan.py",
+    "https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@3.93/fenghuo_jiangshan.py",
     "https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@main/fenghuo_jiangshan.py",
     "https://ghproxy.net/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py",
     "https://gh-proxy.com/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py",
     "https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py"
   ],
-  "sha256": "656a8b3f71d63b11f0000f81c7f6906cff12e87c819012ed02bb7ad26fa3a34e",
-  "size": 791116,
+  "sha256": "9d2c2e9b5f1c4e9e1de3c59fea13590bf26f3e0a0074a8a5584f772fdb391e9e",
+  "size": 796414,
   "history": [
+    {
+      "game": "fhjs",
+      "ver": "3.92",
+      "date": "2026-12-25",
+      "notes": "保留原始27个设施；全删旧300个并重做200个新设施（n000~n199），按六项标准不重样：名称不重名且无简易/试验后缀；造型为10种底盘×8种冠饰×5种侧翼附件+26类角色武器模块，200种几何轮廓互不重样、不靠换色；攻击为20种炮弹造型×20种拖尾且两两组合唯一；五阶升阶文本与伤害/射速/射程/溅射/光环/产出/治疗/召兵参数独立；大招名称/描述/倍率/持续/目标数全部独立；旧300设施与x键清理、旧存档自动迁移，战斗/图鉴/选卡/卡面/小图标统一新绘制，战斗绘制缓存优化保持帧率。",
+      "url": "https://github.com/aohu20/fenghuo-jiangshan/releases/download/v3.92/fenghuo_jiangshan.py",
+      "mirrors": [
+        "https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@3.92/fenghuo_jiangshan.py",
+        "https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@main/fenghuo_jiangshan.py",
+        "https://ghproxy.net/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py",
+        "https://gh-proxy.com/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py",
+        "https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py"
+      ],
+      "sha256": "656a8b3f71d63b11f0000f81c7f6906cff12e87c819012ed02bb7ad26fa3a34e",
+      "size": 791116
+    },
     {
       "game": "fhjs",
       "ver": "3.91",
