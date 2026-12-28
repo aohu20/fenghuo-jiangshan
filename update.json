@@ -1,19 +1,35 @@
 {
   "game": "fhjs",
-  "ver": "3.95",
-  "date": "2026-12-27",
-  "notes": "每日迭代：新增战场建筑掩体（范围内友军所受伤害-15%，新梯形碉堡造型，每场2座）与大地图事件军械工坊（全军攻击、防御永久+4%，累计+24%后改为金+60）、新国策军工令（火器伤害+8%、每回合金币+12）；完善：鼠标悬停战场建筑显示名称与效果说明、AI一键战略托管自动领取已刷出的地图事件、玩法说明补充战场建筑图例；AI：敌军目标选择加入集火分散（避免多队扎堆打同一目标）与威胁优先（优先打击逼近我方建筑与机枪巢的敌军），大地图AI弱小阵营不再硬啃兵力超过1.2倍的强城；帧率：建筑光环按需缓存、障碍物行索引加速碰撞/掩体/枪线判定、机枪手与野战医院改用网格检索、单兵选中/标记脏标记、移速按帧缓存，720人战役实测帧率约29提升到42。",
-  "url": "https://github.com/aohu20/fenghuo-jiangshan/releases/download/v3.95/fenghuo_jiangshan.py",
+  "ver": "3.96",
+  "date": "2026-12-28",
+  "notes": "每日迭代：新增战场建筑榴弹炮台（每5秒向430范围内最密集敌军集群曲射榴弹，范围伤害）、第5位主将沈墨·军医（战地急救：8秒内全军伤兵每秒回血1点，不能复活阵亡者）、新国策奇袭令（近战伤害+8%、移速+6%）；完善：修复炮火对建筑伤害过小几乎无法摧毁的问题（改按单兵血量折算，炮火/炮击可拆毁瞭望塔等建筑）、大刀队等近战小队贴近敌建筑可拆毁（拆楼流派成立）、炮火覆盖再按取消瞄准、守军助阵横幅不再重复刷写、玩法说明补充榴弹炮台/拆建筑/战地急救；AI：托管军令真正生效（固守=火器队停火卧倒、全线突击=直扑目标、集中集火=全队打同一高危目标）、火器小队被近战贴身后自动后撤拉开（敌我双方均有）、大地图AI评估敌城兵力时计入邻城玩家驻军；帧率：AI指令改为按距离盒打包+隔帧分批刷新、玩家托管目标选取改用最近10名+重火力前3候补、建筑光环与移速缓存改为按位置/状态失效而非每帧重算、单兵归位内联碰撞与三角预计算、网格大幅检索走全图遍历，720人真实战役单帧约11.3ms降至10.2ms，AI指令卡顿峰约196ms降至45ms。",
+  "url": "https://github.com/aohu20/fenghuo-jiangshan/releases/download/v3.96/fenghuo_jiangshan.py",
   "mirrors": [
-    "https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@3.95/fenghuo_jiangshan.py",
+    "https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@3.96/fenghuo_jiangshan.py",
     "https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@main/fenghuo_jiangshan.py",
     "https://ghproxy.net/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py",
     "https://gh-proxy.com/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py",
     "https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py"
   ],
-  "sha256": "bb55cdd91777866170b74d3555ec5ae14fa6c3c2e109d4c3babb3b76123605f8",
-  "size": 812125,
+  "sha256": "2684bdb6dcf6010075fa91408e7dc26dec7ed49b5993378d7c2ec115eff54d4f",
+  "size": 826215,
   "history": [
+    {
+      "game": "fhjs",
+      "ver": "3.95",
+      "date": "2026-12-27",
+      "notes": "每日迭代：新增战场建筑掩体（范围内友军所受伤害-15%，新梯形碉堡造型，每场2座）与大地图事件军械工坊（全军攻击、防御永久+4%，累计+24%后改为金+60）、新国策军工令（火器伤害+8%、每回合金币+12）；完善：鼠标悬停战场建筑显示名称与效果说明、AI一键战略托管自动领取已刷出的地图事件、玩法说明补充战场建筑图例；AI：敌军目标选择加入集火分散（避免多队扎堆打同一目标）与威胁优先（优先打击逼近我方建筑与机枪巢的敌军），大地图AI弱小阵营不再硬啃兵力超过1.2倍的强城；帧率：建筑光环按需缓存、障碍物行索引加速碰撞/掩体/枪线判定、机枪手与野战医院改用网格检索、单兵选中/标记脏标记、移速按帧缓存，720人战役实测帧率约29提升到42。",
+      "url": "https://github.com/aohu20/fenghuo-jiangshan/releases/download/v3.95/fenghuo_jiangshan.py",
+      "mirrors": [
+        "https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@3.95/fenghuo_jiangshan.py",
+        "https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@main/fenghuo_jiangshan.py",
+        "https://ghproxy.net/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py",
+        "https://gh-proxy.com/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py",
+        "https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py"
+      ],
+      "sha256": "bb55cdd91777866170b74d3555ec5ae14fa6c3c2e109d4c3babb3b76123605f8",
+      "size": 812125
+    },
     {
       "game": "fhjs",
       "ver": "3.94",

@@ -32,11 +32,11 @@ RIVER_Y0, RIVER_Y1 = 292, 388
 RIVER_BX0, RIVER_BX1 = 560, 730
 
 LEGION_CAP = 200
-VER = '3.95'
+VER = '3.96'
 UPDATE_TOPIC = 'fhjs-update-k9m2x7'
 UPDATE_MANIFEST_URL = 'https://ntfy.sh/' + UPDATE_TOPIC + '/json?poll=1&since=all'
 UPDATE_SOURCES = [
-    'https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@3.95/update.json',
+    'https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@3.96/update.json',
     'https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/update.json',
     'https://ghproxy.net/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/update.json',
     'https://gh-proxy.com/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/update.json',
@@ -310,8 +310,9 @@ GENERALS = {
     'shi':  {'name': '石坚', 'title': '守将', 'skill': 'hold',    'skName': '固守令',   'skDesc': '8秒内全军受伤 -40%、士气持续回升', 'cd': 22},
     'chen': {'name': '陈策', 'title': '参谋', 'skill': 'barrage', 'skName': '炮火覆盖', 'skDesc': '指定大范围随机落下超小炮弹（至少30发，每发20%伤害）', 'cd': 26},
     'lin':   {'name': '林岚', 'title': '游猎', 'skill': 'snipe',   'skName': '斩首令',   'skDesc': '8秒内全军火器射程 +25%、火器伤害 +25%', 'cd': 24},
+    'shen':  {'name': '沈墨', 'title': '军医', 'skill': 'heal',    'skName': '战地急救', 'skDesc': '8秒内全军持续恢复伤兵（每秒回血 1 点/人，不能复活阵亡士兵）', 'cd': 24},
 }
-GENERAL_IDS = ['peng', 'shi', 'chen', 'lin']
+GENERAL_IDS = ['peng', 'shi', 'chen', 'lin', 'shen']
 
 POLICIES = [
     {'id': 'tuntian',  'name': '补给令', 'desc': '每回合兵源 +5',           'apply': lambda b: b.update(mpTurn=b['mpTurn'] + 5)},
@@ -325,6 +326,7 @@ POLICIES = [
     {'id': 'yeban',    'name': '夜战令', 'desc': '我军火器射程 +25、所受伤害 -8%', 'apply': lambda b: b.update(rangedRange=b['rangedRange'] + 25, def_=b['def_'] + 0.08)},
     {'id': 'juntun',   'name': '军屯令', 'desc': '每回合金币 +15、兵源 +8', 'apply': lambda b: b.update(goldTurn=b['goldTurn'] + 15, mpTurn=b['mpTurn'] + 8)},
     {'id': 'jungong',  'name': '军工令', 'desc': '我军火器伤害 +8%，每回合金币 +12', 'apply': lambda b: b.update(rangedDmg=b['rangedDmg'] + 0.08, goldTurn=b['goldTurn'] + 12)},
+    {'id': 'qixi',     'name': '奇袭令', 'desc': '我军近战伤害 +8%、移动速度 +6%', 'apply': lambda b: b.update(atk=b['atk'] + 0.08, speed=b['speed'] + 0.06)},
 ]
 
 GRID_C = 25
@@ -2642,9 +2644,9 @@ def menu_help():
         '【战场】左键选/框选小队，右键地面移动，右键敌军进攻。',
         'F 一键集火 · B AI托管 · C 冲锋 · G 固守 · X 匍匐 · Q 击鼓 · T 烟幕 · E 主将技 · 空格 暂停 · 1-9 选队',
         '城墙、沙袋、岩石、木箱阻挡移动与枪线，贴近掩体减伤45%；单兵独立寻路可穿窄缺口。',
-        '【战场建筑】瞭望塔：范围内友军射程+22%；弹药库：伤害+20%；野战医院：缓慢治疗；通讯站：攻速+12%、移速+8%；掩体：所受伤害-15%；炮火可摧毁建筑，鼠标悬停可查看说明。',
+        '【战场建筑】瞭望塔：范围内友军射程+22%；弹药库：伤害+20%；野战医院：缓慢治疗；通讯站：攻速+12%、移速+8%；掩体：所受伤害-15%；榴弹炮台：每5秒向范围内敌军曲射榴弹；炮火可摧毁建筑，大刀队贴近可拆毁敌建筑，鼠标悬停可查看说明。',
         '机枪打散火力并压制，炮组范围杀伤，烟幕遮断射击，侧后包抄与冲锋有额外伤害。',
-        '士气归零会溃逃；主将技与击鼓激励可扭转战局。',
+        '士气归零会溃逃；主将技与击鼓激励可扭转战局（主将沈墨“战地急救”可让伤兵在8秒内持续回血）。',
         '【存档】共三个存档位，每回合结束自动加密保存到存档位1，也可手动选择存档位存/读；主界面“继续征战”自动读取最新存档位。',
         '【难度与模式】三种难度：简单（起始资源多、敌军守军较弱）、普通、困难（起始资源少、敌军守军更强）。三种模式：标准争霸（20战区）、闪电战（10战区、起始资源更多）、大海战（20战区、初始水师战船、临海港口与海上航线更多）。',
     ]
@@ -3221,6 +3223,11 @@ def ai_pick_step(fid, start, my_pow=None):
     diff = G.get('diff', 'normal')
     best = None
     bs = 1e18
+    _pa = {}
+    for _L in G['player']['armies']:
+        _lc = _L.get('city')
+        if _lc is not None and _lc >= 0:
+            _pa[_lc] = _pa.get(_lc, 0.0) + legion_people(_L)
     for cid, d in dist.items():
         if cid == start or d <= 0:
             continue
@@ -3229,7 +3236,11 @@ def ai_pick_step(fid, start, my_pow=None):
         if ow == 'P':
             if not can_hit_p:
                 continue
-            strg = gar_people(c) + sum(legion_people(L) for L in G['player']['armies'] if L['city'] == cid)
+            strg = gar_people(c) + _pa.get(cid, 0.0)
+            if _pa:
+                for _v in ADJ[cid]:
+                    if _v != cid and G['cities'][_v]['owner'] == 'P':
+                        strg += _pa.get(_v, 0.0) * 0.5
             k = 0.03 if diff == 'hard' else (0.06 if diff == 'normal' else 0.25)
             sc = d * 10.0 + strg * k
             if diff == 'hard' and c.get('capital') == 'P':
@@ -3754,6 +3765,12 @@ def grid_near(b, x, y, r):
     x1 = int((x + r) // c)
     y0 = int((y - r) // c)
     y1 = int((y + r) // c)
+    if (x1 - x0 + 1) * (y1 - y0 + 1) > 24:
+        out = []
+        for (cx, cy), cell in g.items():
+            if x0 <= cx <= x1 and y0 <= cy <= y1:
+                out.extend(cell)
+        return out
     out = []
     for cx in range(x0, x1 + 1):
         for cy in range(y0, y1 + 1):
@@ -3930,7 +3947,7 @@ def create_battle(cfg):
                            'hit_flash': 0.0, 'shots': 0, 'hp': nest_hp, 'maxhp': nest_hp, 'dead': False})
     if b['terrain'] != 'sea':
         bdef = 'E' if cfg['attacker'] == 'P' else 'P'
-        bcands = [('tower', 330, 150), ('armory', 870, 150), ('hospital', 330, 530), ('tower', 870, 530), ('radio', 600, 340), ('radio', 600, 150), ('radio', 600, 530), ('shelter', 450, 230), ('shelter', 750, 450)]
+        bcands = [('tower', 330, 150), ('armory', 870, 150), ('hospital', 330, 530), ('tower', 870, 530), ('radio', 600, 340), ('radio', 600, 150), ('radio', 600, 530), ('shelter', 450, 230), ('shelter', 750, 450), ('howitzer', 600, 440)]
         for bt, cx0, cy0 in bcands:
             picked = None
             for off in (0, 40, -40, 80, -80, 120, -120, 160, -160, 200, -200):
@@ -3964,7 +3981,7 @@ def create_battle(cfg):
                 continue
             b['buildings'].append({'id': len(b['buildings']) + 1, 'type': bt, 'x': float(cx), 'y': float(cy),
                                    'side': bdef, 'hp': bhp, 'maxhp': bhp, 'dead': False, 'cd': 0.0,
-                                   'hit_flash': 0.0, 'aura': {'tower': 160.0, 'armory': 150.0, 'hospital': 140.0, 'radio': 150.0, 'shelter': 170.0}.get(bt, 140.0)})
+                                   'hit_flash': 0.0, 'aura': {'tower': 160.0, 'armory': 150.0, 'hospital': 140.0, 'radio': 150.0, 'shelter': 170.0, 'howitzer': 430.0}.get(bt, 140.0)})
     return b
 
 
@@ -3986,7 +4003,7 @@ def _sq_rcd(b, s, T):
 
 def sq_speed(b, s):
     _n = b.get('_aurN')
-    if _n is not None and s.get('_spdN') == _n and s.get('_spd') is not None:
+    if s.get('_spdN') == _n and s.get('_spd') is not None and abs(s['x'] - s.get('_spdX', 9999.0)) < 6.0 and abs(s['y'] - s.get('_spdY', 9999.0)) < 6.0 and s.get('_spdK') == ((1 if s['prone'] else 0) | (2 if s['inspired'] > 0 else 0) | (4 if s['suppress'] > 0 else 0)):
         return s['_spd']
     sp = TYPES[s['type']]['speed'] * s['b_spd'] * b['mods']['speed']
     if s['inspired'] > 0:
@@ -4004,6 +4021,9 @@ def sq_speed(b, s):
             sp *= 0.62
     s['_spd'] = sp
     s['_spdN'] = _n
+    s['_spdX'] = s['x']
+    s['_spdY'] = s['y']
+    s['_spdK'] = (1 if s['prone'] else 0) | (2 if s['inspired'] > 0 else 0) | (4 if s['suppress'] > 0 else 0)
     return sp
 
 
@@ -4077,6 +4097,12 @@ def building_aura(b, s, bt):
     if s.get('_aurN') != n or c is None:
         s['_aurN'] = n
         c = s['_aur'] = {}
+        s['_aurX'] = s['x']
+        s['_aurY'] = s['y']
+    elif abs(s['x'] - s['_aurX']) > 6.0 or abs(s['y'] - s['_aurY']) > 6.0:
+        c = s['_aur'] = {}
+        s['_aurX'] = s['x']
+        s['_aurY'] = s['y']
     if bt in c:
         return c[bt]
     v = _building_aura_raw(b, s, bt)
@@ -4149,6 +4175,7 @@ BUILDINGS = {
     'hospital': {'name': '野战医院', 'desc': '缓慢治疗范围内友军', 'color': '#8fe3b4'},
     'radio': {'name': '通讯站', 'desc': '范围内友军攻速 +12%、移速 +8%', 'color': '#ff9fd0'},
     'shelter': {'name': '掩体', 'desc': '范围内友军所受伤害 -15%', 'color': '#c9a2ff'},
+    'howitzer': {'name': '榴弹炮台', 'desc': '每 5 秒向范围内敌军曲射一发榴弹（范围伤害）', 'color': '#ff9a5c'},
 }
 
 
@@ -4307,7 +4334,7 @@ def apply_blast(b, x, y, r, dmg, side, big=False):
         if bd.get('side') == side:
             continue
         if math.hypot(bd['x'] - x, bd['y'] - y) <= r + 18:
-            damage_building(b, bd, dmg * 0.35)
+            damage_building(b, bd, dmg * SOLDIER_HP * 0.5)
     b['fx'].append({'type': 'boom', 'x': x, 'y': y, 'r': r, 't': 0.0, 'dur': 0.55})
 
 
@@ -4397,38 +4424,47 @@ def nearest_enemy(b, s, side, need=None, fallback=None):
 def _bai_score(b, s, cand, claims=None, threat=None):
     best = None
     bs = 1e18
+    sx = s['x']
+    sy = s['y']
+    _T = TYPES
+    _h = math.hypot
+    _cg = claims.get if claims else None
+    _th = threat
     for t in cand:
-        d = math.hypot(t['x'] - s['x'], t['y'] - s['y'])
-        TT = TYPES[t['type']]
-        sc = d
-        if TT.get('ranged'):
+        sc = _h(t['x'] - sx, t['y'] - sy)
+        tt = t['type']
+        TT = _T[tt]
+        if TT['ranged']:
             sc -= 110.0
-            if TT.get('range', 0) >= 300:
+            if TT['range'] >= 300:
                 sc -= 40.0
-        if t['type'] == 'medic':
+        if tt == 'medic':
             sc -= 70.0
-        if t.get('morale', 100.0) < 35.0:
+        if t['morale'] < 35.0:
             sc -= 75.0
-        if t.get('troops', 1.0) < 0.55:
+        if t['troops'] < 0.55:
             sc -= 55.0
-        if threat and t['id'] in threat:
+        if _th and t['id'] in _th:
             sc -= 80.0
-        if claims:
-            sc += 45.0 * claims.get(t['id'], 0)
+        if _cg is not None:
+            c = _cg(t['id'])
+            if c:
+                sc += 45.0 * c
         if sc < bs:
             bs = sc
             best = t
     return best, bs
 
-
 def _battle_ai_pick(b, s, ps, pids=None, claims=None, threat=None):
+    gn = grid_near(b, s['x'], s['y'], 620)
     if pids is None:
-        pids = set(t['id'] for t in ps)
-    cand = [t for t in grid_near(b, s['x'], s['y'], 620) if t['id'] in pids]
+        cand = [t for t in gn if t['side'] == 'P']
+    else:
+        cand = [t for t in gn if t['id'] in pids]
     if not cand:
         cand = ps
     best, bs = _bai_score(b, s, cand, claims, threat)
-    if bs > 320 and cand is not ps:
+    if bs > 320 and cand is not ps and len(cand) < len(ps):
         best, bs = _bai_score(b, s, ps, claims, threat)
     return best
 
@@ -4454,6 +4490,65 @@ def _ai_heal_step(b, s, side):
     else:
         s['order'] = None
     return True
+
+
+def _bai_pack(ps, threat=None):
+    out = []
+    for t in ps:
+        TT = TYPES[t['type']]
+        base = 0.0
+        if TT['ranged']:
+            base -= 110.0
+            if TT['range'] >= 300:
+                base -= 40.0
+        if t['type'] == 'medic':
+            base -= 70.0
+        if t['morale'] < 35.0:
+            base -= 75.0
+        if t['troops'] < 0.55:
+            base -= 55.0
+        if threat and t['id'] in threat:
+            base -= 80.0
+        out.append((t, t['x'], t['y'], base, t['id']))
+    return out
+
+
+def _bai_pick_pack(b, s, pack, claims):
+    sx = s['x']
+    sy = s['y']
+    lx0 = int((sx - 620.0) // 96.0) * 96.0
+    lx1 = (int((sx + 620.0) // 96.0) + 1) * 96.0
+    ly0 = int((sy - 620.0) // 96.0) * 96.0
+    ly1 = (int((sy + 620.0) // 96.0) + 1) * 96.0
+    _sqrt = math.sqrt
+    _cg = claims.get
+    best = None
+    bs = 1e18
+    cn = 0
+    for t, tx, ty, base, tid in pack:
+        if lx0 <= tx < lx1 and ly0 <= ty < ly1:
+            cn += 1
+            dx = tx - sx
+            dy = ty - sy
+            sc = base + _sqrt(dx * dx + dy * dy)
+            c = _cg(tid)
+            if c:
+                sc += 45.0 * c
+            if sc < bs:
+                bs = sc
+                best = t
+    if cn == 0 or (bs > 320.0 and cn < len(pack)):
+        for t, tx, ty, base, tid in pack:
+            dx = tx - sx
+            dy = ty - sy
+            sc = base + _sqrt(dx * dx + dy * dy)
+            c = _cg(tid)
+            if c:
+                sc += 45.0 * c
+            if sc < bs:
+                bs = sc
+                best = t
+    return best
 
 
 def battle_ai(b):
@@ -4507,9 +4602,14 @@ def battle_ai(b):
             for _t in grid_near(b, _nn['x'], _nn['y'], 150):
                 if _t['side'] == 'P':
                     _threat.add(_t['id'])
+    _pack = _bai_pack(ps, _threat)
+    _par = b.get('_aiPar', 0)
+    b['_aiPar'] = 1 - _par
+    _ki = 0
     for s in sq:
         if s['side'] != 'E' or s['alive'] <= 0 or s['state'] == 'rout' or s['gone']:
             continue
+        _ki += 1
         T = TYPES[s['type']]
         if s['order'] and s['order']['type'] == 'attack':
             cur = find_squad(b, s['order']['target'])
@@ -4537,7 +4637,26 @@ def battle_ai(b):
                 s['charge_ready'] = True
                 s['hold'] = False
             continue
-        nt = _battle_ai_pick(b, s, ps, pids, _claims, _threat)
+        if T['ranged'] and stance != 'hold':
+            _kd = None
+            for _t in grid_near(b, s['x'], s['y'], 84):
+                if _t['side'] == 'P' and _t['alive'] > 0 and _t['state'] != 'rout' and not _t['gone'] and not TYPES[_t['type']]['ranged']:
+                    _kd = _t
+                    break
+            if _kd is not None:
+                if not (s['order'] and s['order'].get('kite')):
+                    _ax = s['x'] - _kd['x']
+                    _ay = s['y'] - _kd['y']
+                    _ad = math.hypot(_ax, _ay)
+                    if _ad < 1e-6:
+                        _ax, _ay, _ad = (-1.0 if s['x'] > BW / 2 else 1.0), 0.0, 1.0
+                    s['order'] = {'type': 'move', 'x': clamp(s['x'] + _ax / _ad * 150.0, 40, BW - 40),
+                                  'y': clamp(s['y'] + _ay / _ad * 150.0, 50, BH - 50), 'kite': True}
+                    s['hold'] = False
+                continue
+        if (_ki + _par) & 1:
+            continue
+        nt = _bai_pick_pack(b, s, _pack, _claims)
         if nt is None:
             nt = nearest_enemy(b, s, 'P', fallback=ps)
         if nt is None:
@@ -4662,8 +4781,10 @@ def player_tactics(b):
     ps = [s for s in b['squads'] if s['side'] == 'P' and s['alive'] > 0 and s['state'] != 'rout' and not s['gone']]
     if not es or not ps:
         return
-    epow = sum(s['troops'] * (1.0 + TYPES[s['type']]['ranged'] * 3.0) for s in es)
-    ppow = sum(s['troops'] * (1.0 + TYPES[s['type']]['ranged'] * 3.0) for s in ps)
+    stance = b.get('stance', 'auto')
+    _T = TYPES
+    epow = sum(s['troops'] * (1.0 + _T[s['type']]['ranged'] * 3.0) for s in es)
+    ppow = sum(s['troops'] * (1.0 + _T[s['type']]['ranged'] * 3.0) for s in ps)
     ratio = ppow / max(1.0, epow)
     if b['drum'] > 0 and (any(s['morale'] < 48 for s in ps) or (ratio < 0.8 and any(s['morale'] < 70 for s in ps))):
         use_drum()
@@ -4682,11 +4803,17 @@ def player_tactics(b):
                 spawn_barrage(b, best['x'], best['y'], 'P', 42.0)
                 b['fx'].append({'type': 'text', 'txt': g['skName'] + '！', 'x': BW / 2, 'y': 130, 't': 0.0, 'dur': 1.2})
         elif g['skill'] == 'charge' and ratio > 0.82:
-            use_general_skill()
+            if sum(1 for s in ps if not _T[s['type']]['ranged']) >= 2:
+                use_general_skill()
         elif g['skill'] == 'hold' and ratio < 1.15:
             use_general_skill()
-        elif g['skill'] == 'snipe' and ratio < 1.25 and sum(1 for s in ps if TYPES[s['type']]['ranged']) >= 3:
+        elif g['skill'] == 'snipe' and 0.85 < ratio < 1.3 and sum(1 for s in ps if _T[s['type']]['ranged']) >= 3:
             use_general_skill()
+        elif g['skill'] == 'heal':
+            _wnd = sum(s['max'] - s['troops'] for s in ps)
+            _tot = sum(s['max'] for s in ps)
+            if _tot > 0 and _wnd > _tot * 0.2:
+                use_general_skill()
     if b['smokeLeft'] > 0 and b['time'] > 4 and not b['smokes']:
         heavy = [t for t in es if t['type'] in ('mortar', 'sniper', 'mg')]
         if not heavy and (ratio < 0.9 or len(es) >= len(ps) + 2):
@@ -4697,9 +4824,33 @@ def player_tactics(b):
                 b['smokeLeft'] -= 1
                 spawn_smoke(b, tg['x'], tg['y'])
                 b['fx'].append({'type': 'text', 'txt': '烟幕遮蔽！', 'x': tg['x'], 'y': tg['y'] - 20, 't': 0.0, 'dur': 1.0})
+    ftgt = None
+    if stance == 'focus':
+        ftgt = max(es, key=lambda t: t['troops'] * (1.0 + _T[t['type']]['ranged'] * 2.0))
+    ne = len(es)
+    ex = [t['x'] for t in es]
+    ey = [t['y'] for t in es]
+    hvi = [k for k in range(ne) if es[k]['type'] in ('sniper', 'mortar', 'mg')]
+    _sap_near = {}
+    for k in range(ne):
+        if es[k]['type'] != 'sapper':
+            continue
+        tx = ex[k]
+        ty = ey[k]
+        _sn = False
+        for q in ps:
+            dxq = q['x'] - tx
+            dyq = q['y'] - ty
+            if dxq * dxq + dyq * dyq < 22500.0:
+                _sn = True
+                break
+        _sap_near[es[k]['id']] = _sn
     _focus_claims = {}
+    _emap = {}
+    for t in es:
+        _emap[t['id']] = t
     for s in ps:
-        T = TYPES[s['type']]
+        T = _T[s['type']]
         if s['morale'] < 32:
             if not (s['order'] and s['order'].get('retreat')):
                 s['order'] = {'type': 'move', 'x': 70.0, 'y': clamp(s['y'] + random.uniform(-110, 110), 50, BH - 50), 'retreat': True}
@@ -4708,45 +4859,133 @@ def player_tactics(b):
             continue
         if _ai_heal_step(b, s, 'P'):
             continue
+        sx = s['x']
+        sy = s['y']
+        if stance == 'hold':
+            if s['order'] and not s['order'].get('retreat'):
+                s['order'] = None
+            if T['ranged']:
+                rng_h = squad_range(b, s)
+                bd2 = 1e18
+                for k in range(ne):
+                    dx = ex[k] - sx
+                    dy = ey[k] - sy
+                    d2 = dx * dx + dy * dy
+                    if d2 < bd2:
+                        bd2 = d2
+                if bd2 <= (rng_h * 0.95) ** 2:
+                    s['hold'] = True
+                    s['prone'] = True
+            else:
+                s['hold'] = True
+                s['prone'] = False
+            continue
         if T['ranged']:
+            if stance == 'assault':
+                tgt = ftgt
+                if tgt is None:
+                    bd2 = 1e18
+                    for k in range(ne):
+                        dx = ex[k] - sx
+                        dy = ey[k] - sy
+                        d2 = dx * dx + dy * dy
+                        if d2 < bd2:
+                            bd2 = d2
+                            tgt = es[k]
+                if tgt is not None:
+                    s['focus'] = tgt['id']
+                    if not (s['order'] and s['order']['type'] == 'attack' and s['order'].get('target') == tgt['id']):
+                        s['order'] = {'type': 'attack', 'target': tgt['id']}
+                        s['charge_ready'] = True
+                    s['hold'] = False
+                    s['prone'] = False
+                continue
+            _kd = None
+            for _t in grid_near(b, sx, sy, 76):
+                if _t['side'] == 'E' and _t['alive'] > 0 and _t['state'] != 'rout' and not _t['gone'] and not _T[_t['type']]['ranged']:
+                    _kd = _t
+                    break
+            if _kd is not None:
+                _ax = sx - _kd['x']
+                _ay = sy - _kd['y']
+                _ad = math.hypot(_ax, _ay)
+                if _ad < 1e-6:
+                    _ax, _ay, _ad = 1.0, 0.0, 1.0
+                s['order'] = {'type': 'move', 'x': clamp(sx + _ax / _ad * 150.0, 40, BW - 40),
+                              'y': clamp(sy + _ay / _ad * 150.0, 50, BH - 50), 'kite': True}
+                s['hold'] = False
+                s['prone'] = False
+                continue
+            _od = s['order']
+            if _od and _od['type'] == 'move' and not _od.get('retreat') and not _od.get('kite'):
+                continue
             rng = squad_range(b, s)
             minr = T.get('minr', 0)
-            cand = sorted(es, key=lambda t: math.hypot(t['x'] - s['x'], t['y'] - s['y']))[:10]
-            hv = [t for t in es if t['type'] in ('sniper', 'mortar', 'mg')]
-            if hv:
-                cand += sorted(hv, key=lambda t: math.hypot(t['x'] - s['x'], t['y'] - s['y']))[:3]
-            best = None
-            bs = 1e18
-            seen = set()
-            for t in cand:
-                if t['id'] in seen:
-                    continue
-                seen.add(t['id'])
-                d = math.hypot(t['x'] - s['x'], t['y'] - s['y'])
-                sc = d - (90.0 if los_clear(b, s['x'], s['y'], t['x'], t['y']) else 0.0) - (120.0 if d <= rng else 0.0)
-                if t['type'] in ('sniper', 'mortar', 'mg'):
-                    sc -= 70.0
-                if t['type'] == 'medic':
-                    sc -= 55.0
-                if t['type'] == 'sapper' and any(math.hypot(t['x'] - q['x'], t['y'] - q['y']) < 150.0 for q in ps):
-                    sc -= 85.0
-                sc += (t['troops'] / float(t['max'])) * 130.0
-                sc += 48.0 * _focus_claims.get(t['id'], 0)
-                if sc < bs:
-                    bs = sc
-                    best = t
+            if ftgt is not None:
+                best = ftgt
+            else:
+                top = []
+                for k in range(ne):
+                    dx = ex[k] - sx
+                    dy = ey[k] - sy
+                    d2 = dx * dx + dy * dy
+                    if len(top) < 10:
+                        top.append((d2, k))
+                        if len(top) == 10:
+                            top.sort()
+                    elif d2 < top[-1][0]:
+                        top[-1] = (d2, k)
+                        top.sort()
+                hvtop = []
+                for k in hvi:
+                    dx = ex[k] - sx
+                    dy = ey[k] - sy
+                    d2 = dx * dx + dy * dy
+                    if len(hvtop) < 3:
+                        hvtop.append((d2, k))
+                        if len(hvtop) == 3:
+                            hvtop.sort()
+                    elif d2 < hvtop[-1][0]:
+                        hvtop[-1] = (d2, k)
+                        hvtop.sort()
+                best = None
+                bs = 1e18
+                seen = set()
+                for _, k in top + hvtop:
+                    if k in seen:
+                        continue
+                    seen.add(k)
+                    t = es[k]
+                    dx = ex[k] - sx
+                    dy = ey[k] - sy
+                    d = math.sqrt(dx * dx + dy * dy)
+                    sc = d - (90.0 if los_clear(b, sx, sy, ex[k], ey[k]) else 0.0) - (120.0 if d <= rng else 0.0)
+                    tt = t['type']
+                    if tt == 'sniper' or tt == 'mortar' or tt == 'mg':
+                        sc -= 70.0
+                    elif tt == 'medic':
+                        sc -= 55.0
+                    elif tt == 'sapper' and _sap_near.get(t['id']):
+                        sc -= 85.0
+                    sc += (t['troops'] / float(t['max'])) * 130.0
+                    fc = _focus_claims.get(t['id'])
+                    if fc:
+                        sc += 48.0 * fc
+                    if sc < bs:
+                        bs = sc
+                        best = t
             if best is None:
                 continue
             _focus_claims[best['id']] = _focus_claims.get(best['id'], 0) + 1
             s['focus'] = best['id']
-            d = math.hypot(best['x'] - s['x'], best['y'] - s['y'])
+            d = math.hypot(best['x'] - sx, best['y'] - sy)
             if d < minr + 22:
-                ang = math.atan2(s['y'] - best['y'], s['x'] - best['x'])
-                s['order'] = {'type': 'move', 'x': clamp(s['x'] + math.cos(ang) * 140.0, 40, BW - 40),
-                              'y': clamp(s['y'] + math.sin(ang) * 140.0, 50, BH - 50)}
+                ang = math.atan2(sy - best['y'], sx - best['x'])
+                s['order'] = {'type': 'move', 'x': clamp(sx + math.cos(ang) * 140.0, 40, BW - 40),
+                              'y': clamp(sy + math.sin(ang) * 140.0, 50, BH - 50)}
                 s['hold'] = False
                 s['prone'] = False
-            elif d <= rng * 0.92 and los_clear(b, s['x'], s['y'], best['x'], best['y']):
+            elif d <= rng * 0.92 and los_clear(b, sx, sy, best['x'], best['y']):
                 s['order'] = None
                 s['hold'] = ratio < 0.85
                 s['prone'] = ratio < 0.85 and d < rng * 0.55
@@ -4760,11 +4999,11 @@ def player_tactics(b):
                     s['order'] = {'type': 'attack', 'target': best['id']}
         else:
             if ratio < 0.62:
-                _trapped = [q for q in ps if q is not s and TYPES[q['type']]['ranged'] and q.get('in_melee') and q['morale'] >= 32]
+                _trapped = [q for q in ps if q is not s and _T[q['type']]['ranged'] and q.get('in_melee') and q['morale'] >= 32]
                 if _trapped:
-                    _rcands = [t for t in es if math.hypot(t['x'] - s['x'], t['y'] - s['y']) < 260.0 and any(math.hypot(t['x'] - q['x'], t['y'] - q['y']) < 85.0 for q in _trapped)]
+                    _rcands = [t for t in es if math.hypot(t['x'] - sx, t['y'] - sy) < 260.0 and any(math.hypot(t['x'] - q['x'], t['y'] - q['y']) < 85.0 for q in _trapped)]
                     if _rcands:
-                        _rtg = min(_rcands, key=lambda t: math.hypot(t['x'] - s['x'], t['y'] - s['y']))
+                        _rtg = min(_rcands, key=lambda t: math.hypot(t['x'] - sx, t['y'] - sy))
                         s['focus'] = _rtg['id']
                         s['order'] = {'type': 'attack', 'target': _rtg['id']}
                         s['hold'] = False
@@ -4776,20 +5015,35 @@ def player_tactics(b):
                 if s['order'] and s['order']['type'] == 'move' and not s['order'].get('retreat'):
                     s['order'] = None
                 continue
-            best = None
-            bs = 1e18
-            for t in es:
-                d = math.hypot(t['x'] - s['x'], t['y'] - s['y'])
-                sc = d - (260.0 if TYPES[t['type']]['ranged'] else 0.0)
-                if t['type'] == 'medic':
-                    sc -= 85.0
-                if t['type'] == 'sapper' and any(math.hypot(t['x'] - q['x'], t['y'] - q['y']) < 150.0 for q in ps if q is not s):
-                    sc -= 75.0
-                sc += (t['troops'] / float(t['max'])) * 90.0
-                sc += 60.0 * _focus_claims.get(t['id'], 0)
-                if sc < bs:
-                    bs = sc
-                    best = t
+            _od = s['order']
+            if _od and _od['type'] == 'attack':
+                _ot = _emap.get(_od.get('target'))
+                if _ot is not None and abs(_ot['x'] - sx) < 420.0 and abs(_ot['y'] - sy) < 420.0:
+                    _focus_claims[_ot['id']] = _focus_claims.get(_ot['id'], 0) + 1
+                    continue
+            if ftgt is not None:
+                best = ftgt
+            else:
+                best = None
+                bs = 1e18
+                for k in range(ne):
+                    t = es[k]
+                    dx = ex[k] - sx
+                    dy = ey[k] - sy
+                    d = math.hypot(dx, dy)
+                    tt = t['type']
+                    sc = d - (260.0 if _T[tt]['ranged'] else 0.0)
+                    if tt == 'medic':
+                        sc -= 85.0
+                    if tt == 'sapper' and any(math.hypot(t['x'] - q['x'], t['y'] - q['y']) < 150.0 for q in ps if q is not s):
+                        sc -= 75.0
+                    sc += (t['troops'] / float(t['max'])) * 90.0
+                    fc = _focus_claims.get(t['id'])
+                    if fc:
+                        sc += 60.0 * fc
+                    if sc < bs:
+                        bs = sc
+                        best = t
             if best is None:
                 continue
             _focus_claims[best['id']] = _focus_claims.get(best['id'], 0) + 1
@@ -4800,7 +5054,6 @@ def player_tactics(b):
             s['hold'] = False
             s['prone'] = False
             s['charge_ready'] = True
-
 
 def stalemate_check(b):
     if b['time'] < 22 or b['time'] - b['lastCombat'] < 14:
@@ -4831,7 +5084,6 @@ def update_battle(b, dt):
     b['by_id'] = bi
     if b.get('_bt') is None:
         _bt_index(b)
-    b['_aurN'] = b.get('_aurN', 0) + 1
     if b['skillCd'] > 0:
         b['skillCd'] = max(0.0, b['skillCd'] - dt)
     if b['buff']:
@@ -4865,9 +5117,10 @@ def update_battle(b, dt):
     if b['aiT'] <= 0:
         b['aiT'] = 0.6
         battle_ai(b)
-        player_auto(b)
         if b.get('pauto') and not b['over']:
             player_tactics(b)
+        else:
+            player_auto(b)
         stalemate_check(b)
     if not b['eRally'] and b['time'] > 6:
         e_now = active_count(b, 'E')
@@ -4994,6 +5247,21 @@ def update_battle(b, dt):
                 melee_hit(b, s, melee_t)
         elif s['state'] == 'fight':
             s['state'] = 'idle'
+        if melee_t is None and (not T['ranged']) and s['type'] != 'boat':
+            bd_t = None
+            for _bd in b.get('buildings', ()):
+                if _bd.get('dead') or _bd.get('side') == s['side']:
+                    continue
+                if math.hypot(_bd['x'] - s['x'], _bd['y'] - s['y']) < 40.0:
+                    bd_t = _bd
+                    break
+            if bd_t is not None:
+                s['facing'] = math.atan2(bd_t['y'] - s['y'], bd_t['x'] - s['x'])
+                s['state'] = 'fight'
+                s['cd'] -= dt
+                if s['cd'] <= 0:
+                    s['cd'] = T['rcd']
+                    damage_building(b, bd_t, s['troops'] * T['melee'] * 30.0 * s['b_atk'])
         if T['ranged'] and melee_t is None:
             rng = squad_range(b, s)
             minr = T.get('minr', 0)
@@ -5052,6 +5320,47 @@ def update_battle(b, dt):
         if s['morale'] <= 0:
             rout_squad(b, s)
     mg_nests(b, dt)
+    for bd in b.get('buildings', ()):
+        if bd.get('dead') or bd['type'] != 'howitzer':
+            continue
+        bd['cd'] = bd.get('cd', 0.0) - dt
+        if bd['cd'] > 0:
+            continue
+        bd['cd'] = 0.8
+        _hs = bd['side']
+        _hx = bd['x']
+        _hy = bd['y']
+        _best = None
+        _bc = 0
+        for s in grid_near(b, _hx, _hy, 430.0):
+            if s['side'] == _hs or s['alive'] <= 0 or s['state'] == 'rout' or s['gone'] or s.get('nest'):
+                continue
+            if math.hypot(s['x'] - _hx, s['y'] - _hy) > 430.0:
+                continue
+            _c = 0
+            for o in grid_near(b, s['x'], s['y'], 52.0):
+                if o['side'] != _hs and o['alive'] > 0 and o['state'] != 'rout' and not o['gone'] and not o.get('nest'):
+                    _c += 1
+            if _c > _bc:
+                _bc = _c
+                _best = s
+        if _best is None:
+            continue
+        bd['cd'] = 5.2
+        b['barrage'].append({'x': _best['x'], 'y': _best['y'], 't': 0.9, 'r': 46.0, 'dmg': 1.7, 'side': _hs, 'big': False,
+                             'missile': True, 'mf': 0.5, 'sx': _hx, 'sy': _hy - 14.0})
+    if b['buff'] and b['buff']['type'] == 'heal':
+        for s in b['squads']:
+            if s['side'] != 'P' or s['alive'] <= 0 or s['gone'] or s['state'] == 'rout' or s.get('nest'):
+                continue
+            _shp = s['shp']
+            _ch = False
+            for i in s['live']:
+                if _shp[i] < s['mhp']:
+                    _shp[i] = min(s['mhp'], _shp[i] + 1.0 * dt)
+                    _ch = True
+            if _ch:
+                s['troops'] = sum(_shp[i] for i in s['live']) / s['mhp']
     for bd in b.get('buildings', ()):
         if bd.get('dead') or bd['type'] != 'hospital':
             continue
@@ -5128,6 +5437,7 @@ def update_scatter(b, dt):
 
 
 SOLDIER_OFFS = (0.0, 0.45, -0.45, 0.9, -0.9, 1.4, -1.4, 2.0, -2.0)
+SOLDIER_CS = tuple((o, math.cos(o), math.sin(o)) for o in SOLDIER_OFFS)
 
 
 def update_soldiers(b, dt):
@@ -5136,7 +5446,53 @@ def update_soldiers(b, dt):
     _cos = math.cos
     _sin = math.sin
     _rp = resolve_pos
-    _offs = SOLDIER_OFFS
+    _offs = SOLDIER_CS
+    _riv = b.get('terrain') == 'river'
+    _rb = b.get('_obsrb')
+    if _rb is None or b.get('_obsrb_n') != len(b['obstacles']):
+        _rb = _obs_rows(b)
+    _rh = BH / float(OBS_ROWS)
+    _nro = OBS_ROWS - 1
+
+    def _rp2(nx, ny):
+        if nx < 24.0:
+            nx = 24.0
+        elif nx > BW - 24.0:
+            nx = BW - 24.0
+        if ny < 30.0:
+            ny = 30.0
+        elif ny > BH - 30.0:
+            ny = BH - 30.0
+        _ri = int(ny / _rh)
+        if _ri > _nro:
+            _ri = _nro
+        for x0, y0, x1, y1 in _rb[_ri]:
+            x0 -= 5.0
+            y0 -= 5.0
+            x1 += 5.0
+            y1 += 5.0
+            if x0 < nx < x1 and y0 < ny < y1:
+                dl = nx - x0
+                dr = x1 - nx
+                dt_ = ny - y0
+                db = y1 - ny
+                m = dl
+                if dr < m:
+                    m = dr
+                if dt_ < m:
+                    m = dt_
+                if db < m:
+                    m = db
+                if m == dl:
+                    nx = x0
+                elif m == dr:
+                    nx = x1
+                elif m == dt_:
+                    ny = y0
+                else:
+                    ny = y1
+        return nx, ny
+
     for s in b['squads']:
         live = s['live']
         if not live or s['gone']:
@@ -5164,9 +5520,25 @@ def update_soldiers(b, dt):
                 continue
             step = min(dist, (sp * 1.35 + dist * 1.8) * dt)
             base = _atan2(dy, dx)
-            for off in _offs:
-                a = base + off
-                nx, ny = _rp(b, cx0 + _cos(a) * step, cy0 + _sin(a) * step, 5, stp)
+            if _riv:
+                for off, co, so in _offs:
+                    a = base + off
+                    nx, ny = _rp(b, cx0 + _cos(a) * step, cy0 + _sin(a) * step, 5, stp)
+                    if _hypot(nx - cx0, ny - cy0) >= step * 0.5:
+                        ux[i] = nx
+                        uy[i] = ny
+                        break
+                continue
+            cb = _cos(base)
+            sb = _sin(base)
+            for off, co, so in _offs:
+                if off == 0.0:
+                    ca = cb
+                    sa = sb
+                else:
+                    ca = cb * co - sb * so
+                    sa = sb * co + cb * so
+                nx, ny = _rp2(cx0 + ca * step, cy0 + sa * step)
                 if _hypot(nx - cx0, ny - cy0) >= step * 0.5:
                     ux[i] = nx
                     uy[i] = ny
@@ -5538,6 +5910,9 @@ def use_general_skill():
         return
     g = GENERALS[G['general']]
     if g['skill'] == 'barrage':
+        if b.get('aimMode') == 'barrage':
+            b['aimMode'] = None
+            return
         b['aimMode'] = 'barrage'
         b['fx'].append({'type': 'text', 'txt': '选择炮火覆盖区域（左键确认 / Esc 取消）', 'x': BW / 2, 'y': 130, 't': 0.0, 'dur': 1.6})
         return
@@ -5551,6 +5926,9 @@ def use_general_skill():
     elif g['skill'] == 'snipe':
         b['buff'] = {'type': 'snipe', 't': 8.0}
         b['fx'].append({'type': 'text', 'txt': '斩首令！全军瞄准！', 'x': BW / 2, 'y': 130, 't': 0.0, 'dur': 1.3})
+    elif g['skill'] == 'heal':
+        b['buff'] = {'type': 'heal', 't': 8.0}
+        b['fx'].append({'type': 'text', 'txt': '战地急救！全军自救！', 'x': BW / 2, 'y': 130, 't': 0.0, 'dur': 1.3})
 
 
 def toggle_pause():
@@ -6269,6 +6647,9 @@ def setup_battle_canvas(b):
         elif bd['type'] == 'shelter':
             bd['shape'] = cv.create_polygon(bx - 19, by + 13, bx - 14, by - 6, bx, by - 15, bx + 14, by - 6, bx + 19, by + 13, fill='#3a3148', outline=col, width=2)
             bd['inner'] = cv.create_rectangle(bx - 9, by - 2, bx + 9, by + 5, fill=col, outline='', stipple='gray50')
+        elif bd['type'] == 'howitzer':
+            bd['shape'] = cv.create_oval(bx - 18, by - 10, bx + 18, by + 14, fill='#3d2a20', outline=col, width=2)
+            bd['inner'] = cv.create_polygon(bx - 7, by + 3, bx + 19, by - 20, bx + 25, by - 13, bx - 1, by + 10, fill=col, outline='')
         else:
             bd['shape'] = cv.create_rectangle(bx - 17, by - 15, bx + 17, by + 15, fill='#263b30', outline=col, width=2)
             bd['inner'] = cv.create_line(bx - 9, by, bx + 9, by, bx, by - 9, bx, by + 9, fill=col, width=4)
@@ -6678,8 +7059,8 @@ def render_battle(b):
         cv.itemconfigure(BATTLE_MISC['aim'], state=('normal' if _aon else 'hidden'))
     if b['buff']:
         _btp = b['buff']['type']
-        _btxt = {'rage': '冲锋号 +35%近战 ', 'wall': '固守令 -40%受伤 '}.get(_btp, '斩首令 +25%火器 ') + ('%.1fs' % b['buff']['t'])
-        _bcol = '#ffb37a' if _btp == 'rage' else ('#8fe3b4' if _btp == 'wall' else '#8fd0ff')
+        _btxt = {'rage': '冲锋号 +35%近战 ', 'wall': '固守令 -40%受伤 ', 'heal': '战地急救 持续回血 '}.get(_btp, '斩首令 +25%火器 ') + ('%.1fs' % b['buff']['t'])
+        _bcol = {'rage': '#ffb37a', 'wall': '#8fe3b4', 'heal': '#a8f08a'}.get(_btp, '#8fd0ff')
         _bk = ('on', _btxt, _bcol)
     else:
         _bk = ('off',)
@@ -6900,11 +7281,6 @@ def _battle_tick_impl():
         try_garrison_reinforce(b)
     if b.get('reinfT', 0) > 0:
         b['reinfT'] -= dt_real
-        if b.get('canvas_ready') and BATTLE_MISC.get('banner') is not None:
-            UI['battle_canvas'].itemconfigure(BATTLE_MISC['banner'], state='normal',
-                                              text='守军助阵！%s 守军 %d 人加入战场' % (b.get('reinfCity', ''), b.get('reinfN', 0)))
-            if b['reinfT'] <= 0 and not b['over'] and not b['paused'] and b.get('started'):
-                UI['battle_canvas'].itemconfigure(BATTLE_MISC['banner'], state='hidden')
     update_projs(b, fdt)
     if b['over']:
         b['overT'] += dt_real
