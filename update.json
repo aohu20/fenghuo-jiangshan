@@ -1,19 +1,35 @@
 {
   "game": "fhjs",
-  "ver": "3.96",
-  "date": "2026-12-28",
-  "notes": "每日迭代：新增战场建筑榴弹炮台（每5秒向430范围内最密集敌军集群曲射榴弹，范围伤害）、第5位主将沈墨·军医（战地急救：8秒内全军伤兵每秒回血1点，不能复活阵亡者）、新国策奇袭令（近战伤害+8%、移速+6%）；完善：修复炮火对建筑伤害过小几乎无法摧毁的问题（改按单兵血量折算，炮火/炮击可拆毁瞭望塔等建筑）、大刀队等近战小队贴近敌建筑可拆毁（拆楼流派成立）、炮火覆盖再按取消瞄准、守军助阵横幅不再重复刷写、玩法说明补充榴弹炮台/拆建筑/战地急救；AI：托管军令真正生效（固守=火器队停火卧倒、全线突击=直扑目标、集中集火=全队打同一高危目标）、火器小队被近战贴身后自动后撤拉开（敌我双方均有）、大地图AI评估敌城兵力时计入邻城玩家驻军；帧率：AI指令改为按距离盒打包+隔帧分批刷新、玩家托管目标选取改用最近10名+重火力前3候补、建筑光环与移速缓存改为按位置/状态失效而非每帧重算、单兵归位内联碰撞与三角预计算、网格大幅检索走全图遍历，720人真实战役单帧约11.3ms降至10.2ms，AI指令卡顿峰约196ms降至45ms。",
-  "url": "https://github.com/aohu20/fenghuo-jiangshan/releases/download/v3.96/fenghuo_jiangshan.py",
+  "ver": "3.97",
+  "date": "2026-12-29",
+  "notes": "每日迭代：新增征兵兵种火箭炮班（140金28兵源、10人炮班，射程500、最短150，每5秒三连装火箭齐射，橙红粗弹道、三发分别落在目标周围、每发范围32，可覆盖集群与拆楼）；新地图随机事件空投补给（投·补满当前军团兵员并+40金，无缺口则+60金）；完善：修复狂暴增益下移速缓存不刷新、榴弹炮台实际周期约6.1秒与说明不符（改4.1秒冷却+0.9秒弹道=5秒）、随机障碍可能挡住建筑布置（增加纵向备选位）、AI一键托管征兵超过200人上限且富余时只买步枪（改为轮换选兵并夹紧上限，富余会买火箭炮班/迫击炮）、攻陷或丢失首都后首都标记与存档caps不同步（玩家占领/守城失败/AI互攻均重算，损坏旧存档自动修正）；AI：敌军按玩家托管军令反制（固守→两翼/突击、突击→固守/两翼、集火→两翼/固守），硬核AI有兵力评估时对1.35倍以上强城加60分规避；帧率：战场渲染缓存Canvas方法引用、满血单兵隐藏血条底条、爆炸着色缓存，720人真实战役普通帧约11.2ms降至9.7ms、纯渲染约5.7ms降至4.8ms，AI指令卡顿峰持平约45ms。",
+  "url": "https://github.com/aohu20/fenghuo-jiangshan/releases/download/v3.97/fenghuo_jiangshan.py",
   "mirrors": [
-    "https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@3.96/fenghuo_jiangshan.py",
+    "https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@3.97/fenghuo_jiangshan.py",
     "https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@main/fenghuo_jiangshan.py",
     "https://ghproxy.net/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py",
     "https://gh-proxy.com/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py",
     "https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py"
   ],
-  "sha256": "2684bdb6dcf6010075fa91408e7dc26dec7ed49b5993378d7c2ec115eff54d4f",
-  "size": 826215,
+  "sha256": "a71b58c57c65b65838fbce08e5dcab8e38250be3cc517fb1bc404ab671a60a63",
+  "size": 832026,
   "history": [
+    {
+      "game": "fhjs",
+      "ver": "3.96",
+      "date": "2026-12-28",
+      "notes": "每日迭代：新增战场建筑榴弹炮台（每5秒向430范围内最密集敌军集群曲射榴弹，范围伤害）、第5位主将沈墨·军医（战地急救：8秒内全军伤兵每秒回血1点，不能复活阵亡者）、新国策奇袭令（近战伤害+8%、移速+6%）；完善：修复炮火对建筑伤害过小几乎无法摧毁的问题（改按单兵血量折算，炮火/炮击可拆毁瞭望塔等建筑）、大刀队等近战小队贴近敌建筑可拆毁（拆楼流派成立）、炮火覆盖再按取消瞄准、守军助阵横幅不再重复刷写、玩法说明补充榴弹炮台/拆建筑/战地急救；AI：托管军令真正生效（固守=火器队停火卧倒、全线突击=直扑目标、集中集火=全队打同一高危目标）、火器小队被近战贴身后自动后撤拉开（敌我双方均有）、大地图AI评估敌城兵力时计入邻城玩家驻军；帧率：AI指令改为按距离盒打包+隔帧分批刷新、玩家托管目标选取改用最近10名+重火力前3候补、建筑光环与移速缓存改为按位置/状态失效而非每帧重算、单兵归位内联碰撞与三角预计算、网格大幅检索走全图遍历，720人真实战役单帧约11.3ms降至10.2ms，AI指令卡顿峰约196ms降至45ms。",
+      "url": "https://github.com/aohu20/fenghuo-jiangshan/releases/download/v3.96/fenghuo_jiangshan.py",
+      "mirrors": [
+        "https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@3.96/fenghuo_jiangshan.py",
+        "https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@main/fenghuo_jiangshan.py",
+        "https://ghproxy.net/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py",
+        "https://gh-proxy.com/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py",
+        "https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py"
+      ],
+      "sha256": "2684bdb6dcf6010075fa91408e7dc26dec7ed49b5993378d7c2ec115eff54d4f",
+      "size": 826215
+    },
     {
       "game": "fhjs",
       "ver": "3.95",
