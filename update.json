@@ -1,19 +1,35 @@
 {
   "game": "fhjs",
-  "ver": "3.97",
-  "date": "2026-12-29",
-  "notes": "每日迭代：新增征兵兵种火箭炮班（140金28兵源、10人炮班，射程500、最短150，每5秒三连装火箭齐射，橙红粗弹道、三发分别落在目标周围、每发范围32，可覆盖集群与拆楼）；新地图随机事件空投补给（投·补满当前军团兵员并+40金，无缺口则+60金）；完善：修复狂暴增益下移速缓存不刷新、榴弹炮台实际周期约6.1秒与说明不符（改4.1秒冷却+0.9秒弹道=5秒）、随机障碍可能挡住建筑布置（增加纵向备选位）、AI一键托管征兵超过200人上限且富余时只买步枪（改为轮换选兵并夹紧上限，富余会买火箭炮班/迫击炮）、攻陷或丢失首都后首都标记与存档caps不同步（玩家占领/守城失败/AI互攻均重算，损坏旧存档自动修正）；AI：敌军按玩家托管军令反制（固守→两翼/突击、突击→固守/两翼、集火→两翼/固守），硬核AI有兵力评估时对1.35倍以上强城加60分规避；帧率：战场渲染缓存Canvas方法引用、满血单兵隐藏血条底条、爆炸着色缓存，720人真实战役普通帧约11.2ms降至9.7ms、纯渲染约5.7ms降至4.8ms，AI指令卡顿峰持平约45ms。",
-  "url": "https://github.com/aohu20/fenghuo-jiangshan/releases/download/v3.97/fenghuo_jiangshan.py",
+  "ver": "3.98",
+  "date": "2026-12-30",
+  "notes": "每日迭代：新增战场建筑无人机巢（每7秒放飞电子战无人机，对460范围内最密集敌群释放半径95干扰脉冲：敌军射程-25%、射速-30%、移速-12%，持续4秒，青蓝干扰环与“扰”标记，六边形机巢与无人机构型均为独立造型）；完善：修复读档丢失城池开发等级dev导致金币产出回退、以及粮产事件永久加产在存档后丢失的问题（旧存档兼容）；修复野战医院等内芯为线段的建筑被摧毁后渲染报错（残骸正常显示）；AI：敌军优先集火玩家火箭炮班，玩家有2队以上火箭炮时敌军避免固守改走两翼/突击；玩家战斗托管将火箭炮纳入高价值目标，火箭炮优先轰击密集敌群；帧率：单兵阵型与血条脏缓存（静止/微动不重绘，移动与掉血才刷新）、巢穴炮管坐标缓存，720人真实战役普通帧约9.52ms降至6.64ms（渲染5.07ms降至1.92ms），AI指令卡顿峰约44.9ms持平。",
+  "url": "https://github.com/aohu20/fenghuo-jiangshan/releases/download/v3.98/fenghuo_jiangshan.py",
   "mirrors": [
-    "https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@3.97/fenghuo_jiangshan.py",
+    "https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@3.98/fenghuo_jiangshan.py",
     "https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@main/fenghuo_jiangshan.py",
     "https://ghproxy.net/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py",
     "https://gh-proxy.com/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py",
     "https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py"
   ],
-  "sha256": "a71b58c57c65b65838fbce08e5dcab8e38250be3cc517fb1bc404ab671a60a63",
-  "size": 832026,
+  "sha256": "0e37789874cbdb54ada9d14fe33cdeceaf306121b92a825bb049c39048a80b67",
+  "size": 838728,
   "history": [
+    {
+      "game": "fhjs",
+      "ver": "3.97",
+      "date": "2026-12-29",
+      "notes": "每日迭代：新增征兵兵种火箭炮班（140金28兵源、10人炮班，射程500、最短150，每5秒三连装火箭齐射，橙红粗弹道、三发分别落在目标周围、每发范围32，可覆盖集群与拆楼）；新地图随机事件空投补给（投·补满当前军团兵员并+40金，无缺口则+60金）；完善：修复狂暴增益下移速缓存不刷新、榴弹炮台实际周期约6.1秒与说明不符（改4.1秒冷却+0.9秒弹道=5秒）、随机障碍可能挡住建筑布置（增加纵向备选位）、AI一键托管征兵超过200人上限且富余时只买步枪（改为轮换选兵并夹紧上限，富余会买火箭炮班/迫击炮）、攻陷或丢失首都后首都标记与存档caps不同步（玩家占领/守城失败/AI互攻均重算，损坏旧存档自动修正）；AI：敌军按玩家托管军令反制（固守→两翼/突击、突击→固守/两翼、集火→两翼/固守），硬核AI有兵力评估时对1.35倍以上强城加60分规避；帧率：战场渲染缓存Canvas方法引用、满血单兵隐藏血条底条、爆炸着色缓存，720人真实战役普通帧约11.2ms降至9.7ms、纯渲染约5.7ms降至4.8ms，AI指令卡顿峰持平约45ms。",
+      "url": "https://github.com/aohu20/fenghuo-jiangshan/releases/download/v3.97/fenghuo_jiangshan.py",
+      "mirrors": [
+        "https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@3.97/fenghuo_jiangshan.py",
+        "https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@main/fenghuo_jiangshan.py",
+        "https://ghproxy.net/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py",
+        "https://gh-proxy.com/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py",
+        "https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py"
+      ],
+      "sha256": "a71b58c57c65b65838fbce08e5dcab8e38250be3cc517fb1bc404ab671a60a63",
+      "size": 832026
+    },
     {
       "game": "fhjs",
       "ver": "3.96",
