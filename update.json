@@ -1,19 +1,35 @@
 {
   "game": "fhjs",
-  "ver": "3.98",
-  "date": "2026-12-30",
-  "notes": "每日迭代：新增战场建筑无人机巢（每7秒放飞电子战无人机，对460范围内最密集敌群释放半径95干扰脉冲：敌军射程-25%、射速-30%、移速-12%，持续4秒，青蓝干扰环与“扰”标记，六边形机巢与无人机构型均为独立造型）；完善：修复读档丢失城池开发等级dev导致金币产出回退、以及粮产事件永久加产在存档后丢失的问题（旧存档兼容）；修复野战医院等内芯为线段的建筑被摧毁后渲染报错（残骸正常显示）；AI：敌军优先集火玩家火箭炮班，玩家有2队以上火箭炮时敌军避免固守改走两翼/突击；玩家战斗托管将火箭炮纳入高价值目标，火箭炮优先轰击密集敌群；帧率：单兵阵型与血条脏缓存（静止/微动不重绘，移动与掉血才刷新）、巢穴炮管坐标缓存，720人真实战役普通帧约9.52ms降至6.64ms（渲染5.07ms降至1.92ms），AI指令卡顿峰约44.9ms持平。",
-  "url": "https://github.com/aohu20/fenghuo-jiangshan/releases/download/v3.98/fenghuo_jiangshan.py",
+  "ver": "3.99",
+  "date": "2026-12-31",
+  "notes": "每日迭代：新增战场建筑喷火碉堡（每0.5秒向150范围内最密敌群喷射火焰锥，锥内敌军被灼烧并点燃持续3秒，近距压制极强；独立梯形碉堡造型、三层火焰喷流动画与“燃”标记，悬停说明与帮助可见）；完善：修复大海战模式初始水师战船挂在不带水师标记的陆军军团里导致无法渡海、无法征募水师炮艇的bug——初始改为独立水师军团，并保证玩家首都必为带海路的真正海港；AI：大地图AI重整时根据玩家火箭炮/迫击炮数量调整编队（含火箭炮反制），非相邻中立城选择偏好高产地；玩家战斗托管优先集火己方喷火碉堡射程内的敌军；帧率：小队射程按位置/干扰/军令/建筑光环版本缓存、每帧复用网格与索引字典、优化活跃计数循环；720人真实战役同机对比普通帧8.57ms降至8.22ms（渲染2.68降至2.54ms），AI指令卡顿峰53.89ms降至49.58ms。",
+  "url": "https://github.com/aohu20/fenghuo-jiangshan/releases/download/v3.99/fenghuo_jiangshan.py",
   "mirrors": [
-    "https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@3.98/fenghuo_jiangshan.py",
+    "https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@3.99/fenghuo_jiangshan.py",
     "https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@main/fenghuo_jiangshan.py",
     "https://ghproxy.net/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py",
     "https://gh-proxy.com/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py",
     "https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py"
   ],
-  "sha256": "0e37789874cbdb54ada9d14fe33cdeceaf306121b92a825bb049c39048a80b67",
-  "size": 838728,
+  "sha256": "4330326eba4a54ce57e55333285c0c800ef20d9ff546166f99e62537052fb84e",
+  "size": 845086,
   "history": [
+    {
+      "game": "fhjs",
+      "ver": "3.98",
+      "date": "2026-12-30",
+      "notes": "每日迭代：新增战场建筑无人机巢（每7秒放飞电子战无人机，对460范围内最密集敌群释放半径95干扰脉冲：敌军射程-25%、射速-30%、移速-12%，持续4秒，青蓝干扰环与“扰”标记，六边形机巢与无人机构型均为独立造型）；完善：修复读档丢失城池开发等级dev导致金币产出回退、以及粮产事件永久加产在存档后丢失的问题（旧存档兼容）；修复野战医院等内芯为线段的建筑被摧毁后渲染报错（残骸正常显示）；AI：敌军优先集火玩家火箭炮班，玩家有2队以上火箭炮时敌军避免固守改走两翼/突击；玩家战斗托管将火箭炮纳入高价值目标，火箭炮优先轰击密集敌群；帧率：单兵阵型与血条脏缓存（静止/微动不重绘，移动与掉血才刷新）、巢穴炮管坐标缓存，720人真实战役普通帧约9.52ms降至6.64ms（渲染5.07ms降至1.92ms），AI指令卡顿峰约44.9ms持平。",
+      "url": "https://github.com/aohu20/fenghuo-jiangshan/releases/download/v3.98/fenghuo_jiangshan.py",
+      "mirrors": [
+        "https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@3.98/fenghuo_jiangshan.py",
+        "https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@main/fenghuo_jiangshan.py",
+        "https://ghproxy.net/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py",
+        "https://gh-proxy.com/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py",
+        "https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py"
+      ],
+      "sha256": "0e37789874cbdb54ada9d14fe33cdeceaf306121b92a825bb049c39048a80b67",
+      "size": 838728
+    },
     {
       "game": "fhjs",
       "ver": "3.97",

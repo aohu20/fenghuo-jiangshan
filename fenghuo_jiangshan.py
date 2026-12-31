@@ -32,11 +32,11 @@ RIVER_Y0, RIVER_Y1 = 292, 388
 RIVER_BX0, RIVER_BX1 = 560, 730
 
 LEGION_CAP = 200
-VER = '3.98'
+VER = '3.99'
 UPDATE_TOPIC = 'fhjs-update-k9m2x7'
 UPDATE_MANIFEST_URL = 'https://ntfy.sh/' + UPDATE_TOPIC + '/json?poll=1&since=all'
 UPDATE_SOURCES = [
-    'https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@3.98/update.json',
+    'https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@3.99/update.json',
     'https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/update.json',
     'https://ghproxy.net/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/update.json',
     'https://gh-proxy.com/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/update.json',
@@ -1202,6 +1202,10 @@ def gen_random_caps():
     random.shuffle(ids)
     need = 1 + len(FACTION_ORDER)
     chosen = [ids[0]]
+    if G.get('mode') == 'sea':
+        _ports = [cid for cid in ids if CITIES[cid].get('port')]
+        if _ports:
+            chosen = [_ports[0]]
     while len(chosen) < need:
         best = None
         bd = -1.0
@@ -1318,8 +1322,9 @@ def init_game():
         G['factions'][fid] = {'army': {'city': caps[fid], 'squads': [make_squad(t) for t in ['rifle', 'smg', 'mg', 'dao', 'sniper']]},
                               'regrow': 0}
     if _mode == 'sea':
-        G['player']['armies'][0]['squads'].append(make_squad('boat'))
-        G['player']['armies'][0]['squads'].append(make_squad('warship'))
+        G['legion_seq'] = 2
+        G['player']['armies'].append({'id': 2, 'name': '水师第一军', 'city': pcid,
+                                      'squads': [make_squad('boat'), make_squad('warship')], 'moved': False, 'navy': True})
         G['cities'][pcid]['port'] = True
     G['td_level'] = {k: (1 if (k not in TD_ORIG_SET or k in ('mg', 'wall', 'trap', 'onegun', 'depot')) else 0) for k in TD_CARDS}
     G['td_unlock_v2'] = 1
@@ -2664,7 +2669,7 @@ def menu_help():
         '【战场】左键选/框选小队，右键地面移动，右键敌军进攻。',
         'F 一键集火 · B AI托管 · C 冲锋 · G 固守 · X 匍匐 · Q 击鼓 · T 烟幕 · E 主将技 · 空格 暂停 · 1-9 选队',
         '城墙、沙袋、岩石、木箱阻挡移动与枪线，贴近掩体减伤45%；单兵独立寻路可穿窄缺口。',
-        '【战场建筑】瞭望塔：范围内友军射程+22%；弹药库：伤害+20%；野战医院：缓慢治疗；通讯站：攻速+12%、移速+8%；掩体：所受伤害-15%；榴弹炮台：每5秒向范围内敌军曲射榴弹；无人机巢：每7秒放飞电子战无人机，范围干扰敌军（射程-25%、射速-30%、移速-12%，持续4秒）；炮火可摧毁建筑，大刀队贴近可拆毁敌建筑，鼠标悬停可查看说明。',
+        '【战场建筑】瞭望塔：范围内友军射程+22%；弹药库：伤害+20%；野战医院：缓慢治疗；通讯站：攻速+12%、移速+8%；掩体：所受伤害-15%；榴弹炮台：每5秒向范围内敌军曲射榴弹；无人机巢：每7秒放飞电子战无人机，范围干扰敌军（射程-25%、射速-30%、移速-12%，持续4秒）；喷火碉堡：每0.5秒向150范围内敌群喷射火焰锥并点燃（持续3秒灼烧），近距压制极强；炮火可摧毁建筑，大刀队贴近可拆毁敌建筑，鼠标悬停可查看说明。',
         '机枪打散火力并压制，炮组范围杀伤，烟幕遮断射击，侧后包抄与冲锋有额外伤害。',
         '士气归零会溃逃；主将技与击鼓激励可扭转战局（主将沈墨“战地急救”可让伤兵在8秒内持续回血）。',
         '【存档】共三个存档位，每回合结束自动加密保存到存档位1，也可手动选择存档位存/读；主界面“继续征战”自动读取最新存档位。',
@@ -3228,6 +3233,13 @@ def ai_regrow(fid, fa):
     if fa['regrow'] >= 2:
         num = min(8, 4 + G['turn'] // 6 + (1 if G.get('diff') == 'hard' else 0))
         pool = ['rifle', 'smg', 'mg', 'dao', 'sniper', 'rocket', 'mortar', 'dao']
+        _prk = 0
+        for _L in G['player']['armies']:
+            for _q in _L.get('squads', ()):
+                if _q.get('type') in ('rocket', 'mortar'):
+                    _prk += int(_q.get('n', 0))
+        if _prk >= 18:
+            pool = ['rifle', 'rocket', 'smg', 'mg', 'dao', 'rocket', 'sniper', 'mortar']
         sqs = [make_squad(t) for t in pool[:num]]
         tot = 0
         for q in sqs:
@@ -3289,7 +3301,7 @@ def ai_pick_step(fid, start, my_pow=None):
             elif diff != 'hard' and my_pow and strg > my_pow * 1.2:
                 sc += 45.0
         elif ow == 'N':
-            sc = d * 10.0 + (2.0 if diff == 'hard' else 6.0)
+            sc = d * 10.0 + (2.0 if diff == 'hard' else 6.0) - (max(0, int(c.get('yield', 3)) - 2) * 0.6 if d > 1 else 0.0)
         elif ow == fid:
             continue
         elif ow in FACTIONS:
@@ -3837,7 +3849,11 @@ def grid_near(b, x, y, r):
 
 
 def active_count(b, side):
-    return sum(1 for s in b['squads'] if s['side'] == side and s['alive'] > 0 and s['state'] != 'rout' and not s['gone'])
+    _n = 0
+    for s in b['squads']:
+        if s['side'] == side and s['alive'] > 0 and s['state'] != 'rout' and not s['gone']:
+            _n += 1
+    return _n
 
 
 def melee_reach(a, c):
@@ -3938,7 +3954,7 @@ def create_battle(cfg):
                 sq = {
                     'id': _battle_seq[0], 'side': side, 'type': qtype, 'max': 1, 'alive': 1,
                     'x': sx, 'y': sy, 'facing': 0.0 if is_p else math.pi,
-                    'state': 'idle', 'order': None, 'hold': False, 'charge_ready': False, 'prone': False, 'suppress': 0.0, 'emp': 0.0, 'focus': 0,
+                    'state': 'idle', 'order': None, 'hold': False, 'charge_ready': False, 'prone': False, 'suppress': 0.0, 'emp': 0.0, 'burn': 0.0, 'focus': 0,
                     'cd': 0.5 + random.random() * 0.8, 'rcd': 0.9 + random.random() * 0.9, 'stuckT': 0.0,
                     'dmg_acc': 0.0, 'last_hit': -99.0, 'in_melee': False, 'hit_flash': 0.0, 'inspired': 0.0,
                     'gone': False, 'morale': 100.0,
@@ -4003,7 +4019,7 @@ def create_battle(cfg):
                            'hit_flash': 0.0, 'shots': 0, 'hp': nest_hp, 'maxhp': nest_hp, 'dead': False})
     if b['terrain'] != 'sea':
         bdef = 'E' if cfg['attacker'] == 'P' else 'P'
-        bcands = [('tower', 330, 150), ('armory', 870, 150), ('hospital', 330, 530), ('tower', 870, 530), ('radio', 600, 340), ('radio', 600, 150), ('radio', 600, 530), ('shelter', 450, 230), ('shelter', 750, 450), ('howitzer', 600, 440), ('drone', 450, 530)]
+        bcands = [('tower', 330, 150), ('armory', 870, 150), ('hospital', 330, 530), ('tower', 870, 530), ('radio', 600, 340), ('radio', 600, 150), ('radio', 600, 530), ('shelter', 450, 230), ('shelter', 750, 450), ('howitzer', 600, 440), ('drone', 450, 530), ('flamer', 750, 230)]
         for bt, cx0, cy0 in bcands:
             picked = None
             for _yo in (0, 60, -60, 120, -120):
@@ -4040,7 +4056,7 @@ def create_battle(cfg):
                 continue
             b['buildings'].append({'id': len(b['buildings']) + 1, 'type': bt, 'x': float(cx), 'y': float(cy),
                                    'side': bdef, 'hp': bhp, 'maxhp': bhp, 'dead': False, 'cd': 0.0,
-                                   'hit_flash': 0.0, 'aura': {'tower': 160.0, 'armory': 150.0, 'hospital': 140.0, 'radio': 150.0, 'shelter': 170.0, 'howitzer': 430.0, 'drone': 460.0}.get(bt, 140.0)})
+                                   'hit_flash': 0.0, 'flameT': 0.0, 'fa': 0.0, 'fx': 0.0, 'fy': 0.0, 'aura': {'tower': 160.0, 'armory': 150.0, 'hospital': 140.0, 'radio': 150.0, 'shelter': 170.0, 'howitzer': 430.0, 'drone': 460.0, 'flamer': 150.0}.get(bt, 140.0)})
     return b
 
 
@@ -4241,13 +4257,18 @@ BUILDINGS = {
     'shelter': {'name': '掩体', 'desc': '范围内友军所受伤害 -15%', 'color': '#c9a2ff'},
     'howitzer': {'name': '榴弹炮台', 'desc': '每 5 秒向范围内敌军曲射一发榴弹（范围伤害）', 'color': '#ff9a5c'},
     'drone': {'name': '无人机巢', 'desc': '每 7 秒放飞电子战无人机，干扰范围内敌军：射程 -25%、射速 -30%、移速 -12%，持续 4 秒', 'color': '#7fe3d4'},
+    'flamer': {'name': '喷火碉堡', 'desc': '每 0.5 秒向 150 范围内敌群喷射火焰锥，灼烧锥内敌军并点燃（每秒 0.25 伤害，持续 3 秒），近距压制极强', 'color': '#d94b2b'},
 }
+FLAME_LAYERS = ((1.0, 16.0), (0.8, 10.5), (0.52, 5.5))
 
 
 def squad_range(b, s):
     T = TYPES[s['type']]
     if not T['ranged']:
         return 0
+    _rk = (1 if s.get('emp', 0.0) > 0 else 0) | (2 if (s['side'] == 'P' and b['buff'] and b['buff']['type'] == 'snipe') else 0)
+    if s.get('_rngK') == _rk and s.get('_rngN') == b.get('_aurN') and abs(s['x'] - s.get('_rngX', 9999.0)) < 6.0 and abs(s['y'] - s.get('_rngY', 9999.0)) < 6.0 and s.get('_rng') is not None:
+        return s['_rng']
     r = T['range'] * b['mods']['rngMul'] + b['mods']['rngAdd'] + s['b_range']
     if s.get('emp', 0.0) > 0:
         r *= 0.75
@@ -4255,6 +4276,11 @@ def squad_range(b, s):
         r *= 1.22
     if s['side'] == 'P' and b['buff'] and b['buff']['type'] == 'snipe':
         r *= 1.25
+    s['_rng'] = r
+    s['_rngK'] = _rk
+    s['_rngN'] = b.get('_aurN')
+    s['_rngX'] = s['x']
+    s['_rngY'] = s['y']
     return r
 
 
@@ -4945,6 +4971,7 @@ def player_tactics(b):
         _sap_near[es[k]['id']] = _sn
     _focus_claims = {}
     _emap = {}
+    _own_fl = [(bd['x'], bd['y']) for bd in b.get('buildings', ()) if bd['type'] == 'flamer' and not bd.get('dead') and bd['side'] == 'P']
     for t in es:
         _emap[t['id']] = t
     for s in ps:
@@ -5069,6 +5096,8 @@ def player_tactics(b):
                             if _ok != k and abs(ex[_ok] - _tx) < 48.0 and abs(ey[_ok] - _ty) < 48.0:
                                 _cl += 1
                         sc -= 28.0 * min(3, _cl)
+                    if _own_fl and any(abs(ex[k] - _fx) < 150.0 and abs(ey[k] - _fy) < 150.0 for _fx, _fy in _own_fl):
+                        sc -= 45.0
                     if tt == 'medic':
                         sc -= 55.0
                     elif tt == 'sapper' and _sap_near.get(t['id']):
@@ -5182,8 +5211,16 @@ def stalemate_check(b):
 
 def update_battle(b, dt):
     b['time'] += dt
-    g = {}
-    bi = {}
+    g = b.get('grid')
+    if g is None:
+        g = {}
+    else:
+        g.clear()
+    bi = b.get('by_id')
+    if bi is None:
+        bi = {}
+    else:
+        bi.clear()
     for u in b['squads']:
         bi[u['id']] = u
         if u['alive'] > 0 and u['state'] != 'rout' and not u['gone']:
@@ -5276,6 +5313,14 @@ def update_battle(b, dt):
             s['suppress'] = max(0.0, s['suppress'] - dt)
         if s.get('emp', 0.0) > 0:
             s['emp'] = max(0.0, s['emp'] - dt)
+        if s.get('burn', 0.0) > 0:
+            s['burn'] = max(0.0, s['burn'] - dt)
+            if s['state'] != 'rout' and not s.get('nest'):
+                apply_damage(b, s, 0.25 * dt)
+                if s['alive'] <= 0:
+                    s['gone'] = True
+                    s['state'] = 'dead'
+                    continue
         if s.get('nest'):
             s['order'] = None
             s['state'] = 'fight'
@@ -5508,6 +5553,58 @@ def update_battle(b, dt):
             continue
         bd['cd'] = 7.0
         b['drones'].append({'x0': _dx, 'y0': _dy - 16.0, 'x1': _best['x'], 'y1': _best['y'], 't': 0.0, 'dur': 1.25, 'arc': 95.0, 'side': _ds})
+    for bd in b.get('buildings', ()):
+        if bd.get('flameT', 0.0) > 0:
+            bd['flameT'] = max(0.0, bd['flameT'] - dt)
+        if bd.get('dead') or bd['type'] != 'flamer':
+            continue
+        bd['cd'] = bd.get('cd', 0.0) - dt
+        if bd['cd'] > 0:
+            continue
+        bd['cd'] = 0.12
+        _fs = bd['side']
+        _fx = bd['x']
+        _fy = bd['y']
+        _best = None
+        _bs = -1e9
+        for s in grid_near(b, _fx, _fy, 150.0):
+            if s['side'] == _fs or s['alive'] <= 0 or s['state'] == 'rout' or s['gone'] or s.get('nest'):
+                continue
+            _d = math.hypot(s['x'] - _fx, s['y'] - _fy)
+            if _d > 150.0 or not los_clear(b, _fx, _fy, s['x'], s['y']):
+                continue
+            _c = 0
+            for o in grid_near(b, s['x'], s['y'], 56.0):
+                if o['side'] != _fs and o['alive'] > 0 and o['state'] != 'rout' and not o['gone'] and not o.get('nest') and math.hypot(o['x'] - s['x'], o['y'] - s['y']) <= 56.0:
+                    _c += 1
+            _sc = _c * 30.0 - _d
+            if _sc > _bs:
+                _bs = _sc
+                _best = s
+        if _best is None:
+            continue
+        bd['cd'] = 0.5
+        _ang = math.atan2(_best['y'] - _fy, _best['x'] - _fx)
+        bd['fa'] = _ang
+        bd['fx'] = _best['x']
+        bd['fy'] = _best['y']
+        bd['flameT'] = 0.42
+        _hits = 0
+        for s in grid_near(b, _fx, _fy, 150.0):
+            if s['side'] == _fs or s['alive'] <= 0 or s['state'] == 'rout' or s['gone'] or s.get('nest'):
+                continue
+            if math.hypot(s['x'] - _fx, s['y'] - _fy) > 150.0:
+                continue
+            if abs(ang_norm(math.atan2(s['y'] - _fy, s['x'] - _fx) - _ang)) > 0.55:
+                continue
+            if not los_clear(b, _fx, _fy, s['x'], s['y']):
+                continue
+            apply_damage(b, s, 0.22, s['x'], s['y'])
+            if s['alive'] > 0:
+                s['burn'] = max(s.get('burn', 0.0), 3.0)
+            _hits += 1
+        if _hits:
+            b['lastCombat'] = b['time']
     if b['buff'] and b['buff']['type'] == 'heal':
         for s in b['squads']:
             if s['side'] != 'P' or s['alive'] <= 0 or s['gone'] or s['state'] == 'rout' or s.get('nest'):
@@ -6824,6 +6921,9 @@ def setup_battle_canvas(b):
         elif bd['type'] == 'drone':
             bd['shape'] = cv.create_polygon(bx - 19, by - 2, bx - 10, by - 16, bx + 10, by - 16, bx + 19, by - 2, bx + 10, by + 14, bx - 10, by + 14, fill='#203a3b', outline=col, width=2)
             bd['inner'] = cv.create_polygon(bx - 8, by - 1, bx - 4, by - 8, bx + 4, by - 8, bx + 8, by - 1, bx + 4, by + 6, bx - 4, by + 6, fill=col, outline='', stipple='gray50')
+        elif bd['type'] == 'flamer':
+            bd['shape'] = cv.create_polygon(bx - 20, by + 13, bx - 12, by - 11, bx + 12, by - 11, bx + 20, by + 13, fill='#3d1f1b', outline=col, width=2)
+            bd['inner'] = cv.create_polygon(bx - 5, by + 6, bx, by - 7, bx + 5, by + 6, fill=col, outline='', stipple='gray50')
         else:
             bd['shape'] = cv.create_rectangle(bx - 17, by - 15, bx + 17, by + 15, fill='#263b30', outline=col, width=2)
             bd['inner'] = cv.create_line(bx - 9, by, bx + 9, by, bx, by - 9, bx, by + 9, fill=col, width=4)
@@ -6834,6 +6934,8 @@ def setup_battle_canvas(b):
         bd['lastc'] = None
     BATTLE_MISC['proj_items'] = [cv.create_line(0, 0, 0, 0, fill='#fff5d2', width=2, state='hidden') for _ in range(192)]
     BATTLE_MISC['drone_items'] = [cv.create_polygon(0, 0, 1, 0, 1, 1, fill='#bfeaff', outline='#3c8fb5', width=1, state='hidden') for _ in range(8)]
+    BATTLE_MISC['flame_items'] = [cv.create_polygon(0, 0, 1, 0, 2, 0, fill=fc, outline='', state='hidden') for fc in ('#ff4d1a', '#ff9a1f', '#fff0a0')]
+    BATTLE_MISC['flame_vis'] = False
     BATTLE_MISC['drag'] = cv.create_rectangle(0, 0, 0, 0, outline='#ffe282', dash=(4, 4), state='hidden')
     BATTLE_MISC['aim'] = cv.create_oval(0, 0, 0, 0, outline='#ff963c', width=2, dash=(6, 5), state='hidden')
     BATTLE_MISC['banner_bg'] = cv.create_rectangle(BW / 2 - 240, 94, BW / 2 + 240, 142, fill='#0a1016', outline='', stipple='gray25', state='hidden')
@@ -6900,6 +7002,33 @@ def render_buildings(b):
             bd['_hpshow'] = False
             cv.itemconfigure(bd['hpb'], state='hidden')
             cv.itemconfigure(bd['hpf'], state='hidden')
+    _flp = BATTLE_MISC.get('flame_items') or []
+    _fshow = False
+    for bd in b.get('buildings', ()):
+        if bd.get('type') != 'flamer' or bd.get('dead') or bd.get('shape') is None or bd.get('flameT', 0.0) <= 0:
+            continue
+        _fshow = True
+        _fa = bd.get('fa', 0.0)
+        _cfa = math.cos(_fa)
+        _sfa = math.sin(_fa)
+        _fx0 = bd['x'] + _cfa * 12.0
+        _fy0 = bd['y'] + _sfa * 12.0
+        _fl = min(135.0, math.hypot(bd.get('fx', _fx0) - _fx0, bd.get('fy', _fy0) - _fy0) + 6.0)
+        _wob = math.sin(b['time'] * 26.0) * 3.0
+        for _it, (_mul, _wd) in zip(_flp, FLAME_LAYERS):
+            _l2 = _fl * _mul
+            _mx = _fx0 + _cfa * _l2 * 0.5 - _sfa * _wob * _mul
+            _my = _fy0 + _sfa * _l2 * 0.5 + _cfa * _wob * _mul
+            _tx = _fx0 + _cfa * _l2
+            _ty = _fy0 + _sfa * _l2
+            _wx = -_sfa * _wd
+            _wy = _cfa * _wd
+            cv.coords(_it, _fx0 + _sfa * 2.0, _fy0 - _cfa * 2.0, _mx - _wx, _my - _wy, _tx, _ty, _mx + _wx, _my + _wy, _fx0 - _sfa * 2.0, _fy0 + _cfa * 2.0)
+        break
+    if _flp and BATTLE_MISC.get('flame_vis') != _fshow:
+        BATTLE_MISC['flame_vis'] = _fshow
+        for _it in _flp:
+            cv.itemconfigure(_it, state=('normal' if _fshow else 'hidden'))
     _tb = BATTLE_MISC.get('btip_bg')
     _ti = BATTLE_MISC.get('btip')
     if _tb is None or _ti is None:
@@ -7140,6 +7269,8 @@ def render_battle(b):
                 mark = ' 伏'
             elif s['suppress'] > 0:
                 mark = ' 压'
+            elif s.get('burn', 0.0) > 0:
+                mark = ' 燃'
             elif s.get('emp', 0.0) > 0:
                 mark = ' 扰'
             _icfg(s['lbl'], text='%s%s' % (T['short'], mark))
@@ -7470,7 +7601,7 @@ def try_garrison_reinforce(b):
             sq = {
                 'id': _battle_seq[0], 'side': 'P', 'type': qtype, 'max': 1, 'alive': 1,
                 'x': sx, 'y': sy, 'facing': 0.0,
-                'state': 'idle', 'order': None, 'hold': False, 'charge_ready': False, 'prone': False, 'suppress': 0.0, 'emp': 0.0, 'focus': 0,
+                'state': 'idle', 'order': None, 'hold': False, 'charge_ready': False, 'prone': False, 'suppress': 0.0, 'emp': 0.0, 'burn': 0.0, 'focus': 0,
                 'cd': 0.5 + random.random() * 0.8, 'rcd': 0.9 + random.random() * 0.9, 'stuckT': 0.0,
                 'dmg_acc': 0.0, 'last_hit': -99.0, 'in_melee': False, 'hit_flash': 0.0, 'inspired': 0.0,
                 'gone': False, 'morale': 100.0,
