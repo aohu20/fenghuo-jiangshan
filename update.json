@@ -1,19 +1,35 @@
 {
   "game": "fhjs",
-  "ver": "4.00",
+  "ver": "4.01",
   "date": "2027-01-01",
-  "notes": "每日迭代：新增战场建筑前线机场（每18秒呼叫轰炸机，沿航线飞越并向620范围内最密集敌群投下三枚航弹、每枚范围48，可重创集群与建筑；独立平行四边形跑道+三角翼造型、轰炸机/航弹动画与“空军轰炸”提示，悬停说明与帮助可见）；完善：修复军械秘库事件会给水师军团塞进陆战小队、且可超出200人军团上限的真实bug（水师/满编时改折60金）；修复征兵面板铁甲舰按钮状态从不刷新、水师选中时陆军按钮仍可点的问题（按水师与资金正确禁用）；修复塔防小图标旧设施分支引用未定义flash/scale的潜在崩溃；AI：玩家拥有存活前线机场时，敌方战斗AI不再固守扎堆而改走包抄/突击（规避空袭）；玩家战斗托管优先集火己方机场620打击圈内的密集敌群；帧率：士兵散布预计算三角函数表替代逐兵sin/cos、站定小队延迟计算移速、渲染朝向三角延迟计算、选中圈与选中标签脏标记，720人战役普通帧6.8ms降至6.4ms（渲染2.03→1.90ms、逻辑更新4.81→4.47ms）。",
-  "url": "https://github.com/aohu20/fenghuo-jiangshan/releases/download/v4.00/fenghuo_jiangshan.py",
+  "notes": "修复「前线机场搜不到」：塔防图鉴新增第三页签「战场建筑」，收录前线机场等全部9种大战战场建筑（名称、功能说明、仅在大战攻城/守城由守方布置的标注，支持右上角搜索框按名称/功能/编号筛选，如 前线机场、轰炸、空袭、炮击、治疗、喷火）；在「防御设施」页签直接搜「前线机场」不再只提示没有匹配，而会立即列出命中的战场建筑卡片并提示可切到「战场建筑」页签看全部；战前选卡搜索「前线机场」时明确提示它属于大战战场建筑、不能放入塔防卡组，并可到图鉴→战场建筑查看。",
+  "url": "https://github.com/aohu20/fenghuo-jiangshan/releases/download/v4.01/fenghuo_jiangshan.py",
   "mirrors": [
-    "https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@4.00/fenghuo_jiangshan.py",
+    "https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@4.01/fenghuo_jiangshan.py",
     "https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@main/fenghuo_jiangshan.py",
     "https://ghproxy.net/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py",
     "https://gh-proxy.com/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py",
     "https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py"
   ],
-  "sha256": "b1aeb803cf4f3826d8fa9b0a7ee45b51bf6e13c649ffbc1020f05c6d30ed1400",
-  "size": 852922,
+  "sha256": "b1ea2577e84e01ad6f6c9efa6da0c3aa0cde222541ef7fcebc16e4416ecff255",
+  "size": 858821,
   "history": [
+    {
+      "game": "fhjs",
+      "ver": "4.00",
+      "date": "2027-01-01",
+      "notes": "每日迭代：新增战场建筑前线机场（每18秒呼叫轰炸机，沿航线飞越并向620范围内最密集敌群投下三枚航弹、每枚范围48，可重创集群与建筑；独立平行四边形跑道+三角翼造型、轰炸机/航弹动画与“空军轰炸”提示，悬停说明与帮助可见）；完善：修复军械秘库事件会给水师军团塞进陆战小队、且可超出200人军团上限的真实bug（水师/满编时改折60金）；修复征兵面板铁甲舰按钮状态从不刷新、水师选中时陆军按钮仍可点的问题（按水师与资金正确禁用）；修复塔防小图标旧设施分支引用未定义flash/scale的潜在崩溃；AI：玩家拥有存活前线机场时，敌方战斗AI不再固守扎堆而改走包抄/突击（规避空袭）；玩家战斗托管优先集火己方机场620打击圈内的密集敌群；帧率：士兵散布预计算三角函数表替代逐兵sin/cos、站定小队延迟计算移速、渲染朝向三角延迟计算、选中圈与选中标签脏标记，720人战役普通帧6.8ms降至6.4ms（渲染2.03→1.90ms、逻辑更新4.81→4.47ms）。",
+      "url": "https://github.com/aohu20/fenghuo-jiangshan/releases/download/v4.00/fenghuo_jiangshan.py",
+      "mirrors": [
+        "https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@4.00/fenghuo_jiangshan.py",
+        "https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@main/fenghuo_jiangshan.py",
+        "https://ghproxy.net/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py",
+        "https://gh-proxy.com/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py",
+        "https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py"
+      ],
+      "sha256": "b1aeb803cf4f3826d8fa9b0a7ee45b51bf6e13c649ffbc1020f05c6d30ed1400",
+      "size": 852922
+    },
     {
       "game": "fhjs",
       "ver": "3.99",

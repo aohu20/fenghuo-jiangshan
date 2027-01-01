@@ -32,11 +32,11 @@ RIVER_Y0, RIVER_Y1 = 292, 388
 RIVER_BX0, RIVER_BX1 = 560, 730
 
 LEGION_CAP = 200
-VER = '4.00'
+VER = '4.01'
 UPDATE_TOPIC = 'fhjs-update-k9m2x7'
 UPDATE_MANIFEST_URL = 'https://ntfy.sh/' + UPDATE_TOPIC + '/json?poll=1&since=all'
 UPDATE_SOURCES = [
-    'https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@4.00/update.json',
+    'https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@4.01/update.json',
     'https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/update.json',
     'https://ghproxy.net/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/update.json',
     'https://gh-proxy.com/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/update.json',
@@ -14756,6 +14756,30 @@ def td_enemy_filtered(T):
     return [et for et in TD_ENEMY_ORDER if td_search_match(q, td_enemy_hay(et))]
 
 
+_BLD_HAY = {}
+_BLD_KW = {'tower': '射程 增益', 'armory': '伤害 增益', 'hospital': '回血 恢复 治疗', 'radio': '攻速 移速 增益',
+           'shelter': '减伤 防护', 'howitzer': '炮击 火炮 远程 曲射', 'drone': '干扰 无人机 电子战',
+           'flamer': '火焰 灼烧 喷火', 'airstrip': '空袭 飞机 轰炸 投弹 空军'}
+
+
+def td_bld_hay(k):
+    h = _BLD_HAY.get(k)
+    if h is None:
+        D = BUILDINGS.get(k) or {}
+        p = [k, D.get('name', ''), D.get('desc', ''), _BLD_KW.get(k, ''), '战场建筑', '大战', '攻城', '守城', '建筑']
+        h = ' '.join([str(x) for x in p if x]).lower()
+        _BLD_HAY[k] = h
+    return h
+
+
+def td_bld_filtered(T, key='codex_q'):
+    q = T.get(key) or ''
+    keys = list(BUILDINGS.keys())
+    if q.strip():
+        keys = [k for k in keys if td_search_match(q, td_bld_hay(k))]
+    return keys
+
+
 def td_search_init(T):
     try:
         if T.get('search_ent') is not None:
@@ -14845,6 +14869,7 @@ def td_search_clear(T, x, y):
             T['search_lock'] = False
             T['codex_scroll'] = 0
             T['enemy_scroll'] = 0
+            T['bld_scroll'] = 0
             T['deck_scroll'] = 0
             if mode == 'codex':
                 T['codex_sel'] = None
@@ -14874,6 +14899,7 @@ def td_search_changed(T):
     if mode == 'codex':
         T['codex_scroll'] = 0
         T['enemy_scroll'] = 0
+        T['bld_scroll'] = 0
         T['codex_sel'] = None
         td_draw_codex(T)
     elif mode == 'deck':
@@ -14986,6 +15012,10 @@ def td_draw_deck(T):
         if _dqs:
             cv.create_text(620, 356, text='没有匹配「%s」的设施' % _dqs, fill='#ffe27a', font=('Microsoft YaHei', 20, 'bold'))
             cv.create_text(620, 398, text='可按设施名、分类、技能、大招、碎片名或编号搜索（多个关键字用空格分隔）· 点右上角 × 清空', fill=('#9fc3f0' if not _dqs else '#9fc3f0'), font=('Microsoft YaHei', 10))
+            _bm = td_bld_filtered(T, 'deck_q')
+            if _bm:
+                cv.create_text(620, 446, text='「%s」属于战场建筑（大战模式，由守方布置在战场上，不能放入塔防卡组）' % '、'.join(BUILDINGS[_bk]['name'] for _bk in _bm[:3]), fill='#e0c341', font=('Microsoft YaHei', 12, 'bold'))
+                cv.create_text(620, 478, text='可在 图鉴 → 战场建筑 页签查看说明；进入大战（攻城 / 守城）遇到时鼠标悬停即可查看', fill='#9fc3f0', font=('Microsoft YaHei', 10))
         else:
             cv.create_text(620, 360, text='当前分类暂无可选设施，换一个分类试试', fill='#9fc3f0', font=('Microsoft YaHei', 16, 'bold'))
     cv.create_rectangle(0, 0, TD_W, 176, fill='#16324a', outline='')
@@ -15597,6 +15627,9 @@ def td_scroll_info(T):
         if T.get('codex_tab', 0) == 1:
             rows = (len(td_enemy_filtered(T)) + 3) // 4
             return ('enemy_scroll', max(0, rows * 334 - 640), 86, 710, 'codex')
+        if T.get('codex_tab', 0) == 2:
+            rows = (len(td_bld_filtered(T)) + 2) // 3
+            return ('bld_scroll', max(0, rows * 176 - 620), 86, 710, 'codex')
         if not T.get('codex_sel'):
             rows = (len(td_codex_cards(T)) + 3) // 4
             return ('codex_scroll', max(0, rows * 318 - 624), 86, 710, 'codex')
@@ -16769,8 +16802,22 @@ def td_draw_codex(T):
         _cq = (T.get('codex_q') or '').strip()
         if not _cards:
             if _cq:
-                cv.create_text(620, 360, text='没有匹配「%s」的设施' % _cq, fill='#ffe27a', font=('Microsoft YaHei', 22, 'bold'))
-                cv.create_text(620, 404, text='可按设施名、分类、技能、大招、碎片名或编号搜索（多个关键字用空格分隔）· 点右上角 × 清空', fill='#9fc3f0', font=('Microsoft YaHei', 11))
+                _bm = td_bld_filtered(T)
+                if _bm:
+                    cv.create_text(620, 240, text='塔防设施中没有「%s」' % _cq, fill='#ffe27a', font=('Microsoft YaHei', 22, 'bold'))
+                    cv.create_text(620, 288, text='但在「战场建筑」中找到 %d 种（大战 · 攻城/守城战场由守方布置）：' % len(_bm), fill='#e0c341', font=('Microsoft YaHei', 13, 'bold'))
+                    for _j, _bk in enumerate(_bm[:3]):
+                        _bd = BUILDINGS[_bk]
+                        _bc = _bd.get('color', '#e0c341')
+                        _by = 330 + _j * 96
+                        cv.create_rectangle(170, _by, 1070, _by + 82, fill='#16222f', outline=_bc, width=2)
+                        cv.create_polygon(198, _by + 41, 212, _by + 24, 226, _by + 41, 212, _by + 58, fill=_bc, outline='')
+                        cv.create_text(246, _by + 24, anchor='w', text=_bd['name'], fill=_bc, font=('Microsoft YaHei', 14, 'bold'))
+                        cv.create_text(246, _by + 52, anchor='w', text=_bd['desc'], fill='#e9f2fb', font=('Microsoft YaHei', 9))
+                    cv.create_text(620, 660, text='点顶部「战场建筑」页签查看全部战场建筑', fill='#9fc3f0', font=('Microsoft YaHei', 11, 'bold'))
+                else:
+                    cv.create_text(620, 360, text='没有匹配「%s」的设施' % _cq, fill='#ffe27a', font=('Microsoft YaHei', 22, 'bold'))
+                    cv.create_text(620, 404, text='可按设施名、分类、技能、大招、碎片名或编号搜索（多个关键字用空格分隔）· 点右上角 × 清空', fill='#9fc3f0', font=('Microsoft YaHei', 11))
             else:
                 cv.create_text(620, 380, text='当前分类暂无设施', fill='#9fc3f0', font=('Microsoft YaHei', 18, 'bold'))
         cv.create_rectangle(0, 710, TD_W, TD_H, fill='#101822', outline='')
@@ -16780,7 +16827,7 @@ def td_draw_codex(T):
         if _msg:
             cv.create_text(620, 778, text=_msg[0], fill=_msg[1], font=('Microsoft YaHei', 9, 'bold'))
         td_draw_scrollbar(cv, _ms, _sc, 86, 710)
-    else:
+    elif T.get('codex_tab', 0) == 1:
         evs = td_enemy_filtered(T)
         _rows = (len(evs) + 3) // 4
         _ms = max(0, _rows * 334 - 640)
@@ -16837,16 +16884,50 @@ def td_draw_codex(T):
         cv.create_rectangle(0, 714, TD_W, TD_H, fill='#101822', outline='')
         cv.create_text(620, 735, text='上下滑动浏览 · 共 %d 种敌军（含 10 种时空特殊敌军）· 射击/治疗/自爆/光环/暴怒/分裂/护盾各有应对%s' % (len(evs), ((' · 搜索「%s」命中 %d 种' % (_cq, len(evs))) if _cq else ' · 右上角可搜索')), fill='#ffb3a8', font=('Microsoft YaHei', 10, 'bold'))
         td_draw_scrollbar(cv, _ms, _sc, 86, 710)
+    else:
+        _blds = td_bld_filtered(T)
+        _rows = (len(_blds) + 2) // 3
+        _ms = max(0, _rows * 176 - 620)
+        _sc = max(0, min(_ms, int(T.get('bld_scroll', 0) or 0)))
+        T['bld_scroll'] = _sc
+        for i, bk in enumerate(_blds):
+            D = BUILDINGS[bk]
+            col = D.get('color', '#e0c341')
+            cx = 24 + (i % 3) * 392
+            cy = 92 + (i // 3) * 176 - _sc
+            if cy + 168 < 86 or cy > 706:
+                continue
+            cv.create_rectangle(cx, cy, cx + 368, cy + 166, fill='#16222f', outline=col, width=2)
+            cv.create_rectangle(cx, cy, cx + 368, cy + 36, fill='#0f1a24', outline='')
+            cv.create_polygon(cx + 22, cy + 18, cx + 34, cy + 8, cx + 46, cy + 18, cx + 34, cy + 28, fill=col, outline='')
+            cv.create_text(cx + 58, cy + 18, anchor='w', text=D['name'], fill=col, font=('Microsoft YaHei', 14, 'bold'))
+            cv.create_text(cx + 358, cy + 18, anchor='e', text='战场建筑', fill='#9fc3f0', font=('Microsoft YaHei', 9, 'bold'))
+            cv.create_text(cx + 14, cy + 52, anchor='nw', text=D['desc'], fill='#e9f2fb', font=('Microsoft YaHei', 10), width=340, justify='left')
+            cv.create_text(cx + 14, cy + 148, anchor='w', text='仅在大战（攻城 / 守城）战场由守方布置 · 编号 %s' % bk, fill='#8fb5d6', font=('Microsoft YaHei', 8))
+        _cq = (T.get('codex_q') or '').strip()
+        if not _blds:
+            if _cq:
+                cv.create_text(620, 360, text='没有匹配「%s」的战场建筑' % _cq, fill='#ffe27a', font=('Microsoft YaHei', 22, 'bold'))
+                cv.create_text(620, 404, text='可按建筑名或功能描述搜索（如：前线机场 / 轰炸 / 治疗 / 炮击）· 点右上角 × 清空', fill='#9fc3f0', font=('Microsoft YaHei', 11))
+            else:
+                cv.create_text(620, 380, text='暂无战场建筑', fill='#9fc3f0', font=('Microsoft YaHei', 18, 'bold'))
+        cv.create_rectangle(0, 710, TD_W, TD_H, fill='#101822', outline='')
+        cv.create_text(620, 742, text='大战（攻城 / 守城）战场建筑 · 共 %d 种 · 由守方布置在战场内 · 含前线机场：每18秒呼叫轰炸机投下三枚航弹%s' % (len(_blds), ((' · 搜索「%s」命中 %d 种' % (_cq, len(_blds))) if _cq else ' · 右上角可搜索')), fill='#e0c341', font=('Microsoft YaHei', 10, 'bold'))
+        td_draw_scrollbar(cv, _ms, _sc, 86, 710)
     cv.create_rectangle(0, 0, TD_W, 84, fill='#101822', outline='')
+
     cv.create_rectangle(0, 0, TD_W, 74, fill='#0b1219', outline='')
-    cv.create_text(30, 37, anchor='w', text='图 鉴 · ' + ('防御设施' if T.get('codex_tab', 0) == 0 else '敌军情报'), fill='#ffe27a', font=('Microsoft YaHei', 24, 'bold'))
-    cv.create_rectangle(420, 19, 620, 57, fill=('#3f8f78' if T.get('codex_tab', 0) == 0 else '#243447'), outline='#6fb39f')
+    _ctb = int(T.get('codex_tab', 0) or 0)
+    cv.create_text(30, 37, anchor='w', text='图 鉴 · ' + ('防御设施' if _ctb == 0 else ('敌军情报' if _ctb == 1 else '战场建筑')), fill='#ffe27a', font=('Microsoft YaHei', 24, 'bold'))
+    cv.create_rectangle(420, 19, 620, 57, fill=('#3f8f78' if _ctb == 0 else '#243447'), outline='#6fb39f')
     cv.create_text(520, 38, text='防御设施', fill='#eafff6', font=('Microsoft YaHei', 12, 'bold'))
-    cv.create_rectangle(630, 19, 830, 57, fill=('#3f8f78' if T.get('codex_tab', 0) == 1 else '#243447'), outline='#6fb39f')
+    cv.create_rectangle(630, 19, 830, 57, fill=('#3f8f78' if _ctb == 1 else '#243447'), outline='#6fb39f')
     cv.create_text(730, 38, text='敌军情报', fill='#eafff6', font=('Microsoft YaHei', 12, 'bold'))
+    cv.create_rectangle(840, 19, 1040, 57, fill=('#3f8f78' if _ctb == 2 else '#243447'), outline='#6fb39f')
+    cv.create_text(940, 38, text='战场建筑', fill='#eafff6', font=('Microsoft YaHei', 12, 'bold'))
     cv.create_rectangle(1080, 19, 1210, 57, fill='#5a2a2a', outline='#a05050')
     cv.create_text(1145, 38, text='返回主页', fill='#ffd6cf', font=('Microsoft YaHei', 11, 'bold'))
-    if T.get('codex_tab', 0) == 0 and T.get('codex_sel'):
+    if _ctb == 0 and T.get('codex_sel'):
         td_search_sync(T, None)
     else:
         td_search_draw(cv, T, 'codex')
@@ -16972,6 +17053,7 @@ def td_click(T, x, y):
             T['codex_page'] = 0
             T['codex_scroll'] = 0
             T['enemy_scroll'] = 0
+            T['bld_scroll'] = 0
             T['codex_tab'] = 0
             T['codex_sel'] = None
             T['codex_cat'] = '全部'
@@ -17256,6 +17338,12 @@ def td_click(T, x, y):
             td_draw_codex(T)
         elif 630 <= x <= 830 and 19 <= y <= 57:
             T['codex_tab'] = 1
+            T['codex_sel'] = None
+            T['demo_preview'] = {}
+            T['last'] = time.time()
+            td_draw_codex(T)
+        elif 840 <= x <= 1040 and 19 <= y <= 57:
+            T['codex_tab'] = 2
             T['codex_sel'] = None
             T['demo_preview'] = {}
             T['last'] = time.time()
