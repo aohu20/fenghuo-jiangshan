@@ -1,19 +1,35 @@
 {
   "game": "fhjs",
-  "ver": "3.99",
-  "date": "2026-12-31",
-  "notes": "每日迭代：新增战场建筑喷火碉堡（每0.5秒向150范围内最密敌群喷射火焰锥，锥内敌军被灼烧并点燃持续3秒，近距压制极强；独立梯形碉堡造型、三层火焰喷流动画与“燃”标记，悬停说明与帮助可见）；完善：修复大海战模式初始水师战船挂在不带水师标记的陆军军团里导致无法渡海、无法征募水师炮艇的bug——初始改为独立水师军团，并保证玩家首都必为带海路的真正海港；AI：大地图AI重整时根据玩家火箭炮/迫击炮数量调整编队（含火箭炮反制），非相邻中立城选择偏好高产地；玩家战斗托管优先集火己方喷火碉堡射程内的敌军；帧率：小队射程按位置/干扰/军令/建筑光环版本缓存、每帧复用网格与索引字典、优化活跃计数循环；720人真实战役同机对比普通帧8.57ms降至8.22ms（渲染2.68降至2.54ms），AI指令卡顿峰53.89ms降至49.58ms。",
-  "url": "https://github.com/aohu20/fenghuo-jiangshan/releases/download/v3.99/fenghuo_jiangshan.py",
+  "ver": "4.00",
+  "date": "2027-01-01",
+  "notes": "每日迭代：新增战场建筑前线机场（每18秒呼叫轰炸机，沿航线飞越并向620范围内最密集敌群投下三枚航弹、每枚范围48，可重创集群与建筑；独立平行四边形跑道+三角翼造型、轰炸机/航弹动画与“空军轰炸”提示，悬停说明与帮助可见）；完善：修复军械秘库事件会给水师军团塞进陆战小队、且可超出200人军团上限的真实bug（水师/满编时改折60金）；修复征兵面板铁甲舰按钮状态从不刷新、水师选中时陆军按钮仍可点的问题（按水师与资金正确禁用）；修复塔防小图标旧设施分支引用未定义flash/scale的潜在崩溃；AI：玩家拥有存活前线机场时，敌方战斗AI不再固守扎堆而改走包抄/突击（规避空袭）；玩家战斗托管优先集火己方机场620打击圈内的密集敌群；帧率：士兵散布预计算三角函数表替代逐兵sin/cos、站定小队延迟计算移速、渲染朝向三角延迟计算、选中圈与选中标签脏标记，720人战役普通帧6.8ms降至6.4ms（渲染2.03→1.90ms、逻辑更新4.81→4.47ms）。",
+  "url": "https://github.com/aohu20/fenghuo-jiangshan/releases/download/v4.00/fenghuo_jiangshan.py",
   "mirrors": [
-    "https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@3.99/fenghuo_jiangshan.py",
+    "https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@4.00/fenghuo_jiangshan.py",
     "https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@main/fenghuo_jiangshan.py",
     "https://ghproxy.net/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py",
     "https://gh-proxy.com/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py",
     "https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py"
   ],
-  "sha256": "4330326eba4a54ce57e55333285c0c800ef20d9ff546166f99e62537052fb84e",
-  "size": 845086,
+  "sha256": "b1aeb803cf4f3826d8fa9b0a7ee45b51bf6e13c649ffbc1020f05c6d30ed1400",
+  "size": 852922,
   "history": [
+    {
+      "game": "fhjs",
+      "ver": "3.99",
+      "date": "2026-12-31",
+      "notes": "每日迭代：新增战场建筑喷火碉堡（每0.5秒向150范围内最密敌群喷射火焰锥，锥内敌军被灼烧并点燃持续3秒，近距压制极强；独立梯形碉堡造型、三层火焰喷流动画与“燃”标记，悬停说明与帮助可见）；完善：修复大海战模式初始水师战船挂在不带水师标记的陆军军团里导致无法渡海、无法征募水师炮艇的bug——初始改为独立水师军团，并保证玩家首都必为带海路的真正海港；AI：大地图AI重整时根据玩家火箭炮/迫击炮数量调整编队（含火箭炮反制），非相邻中立城选择偏好高产地；玩家战斗托管优先集火己方喷火碉堡射程内的敌军；帧率：小队射程按位置/干扰/军令/建筑光环版本缓存、每帧复用网格与索引字典、优化活跃计数循环；720人真实战役同机对比普通帧8.57ms降至8.22ms（渲染2.68降至2.54ms），AI指令卡顿峰53.89ms降至49.58ms。",
+      "url": "https://github.com/aohu20/fenghuo-jiangshan/releases/download/v3.99/fenghuo_jiangshan.py",
+      "mirrors": [
+        "https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@3.99/fenghuo_jiangshan.py",
+        "https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@main/fenghuo_jiangshan.py",
+        "https://ghproxy.net/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py",
+        "https://gh-proxy.com/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py",
+        "https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py"
+      ],
+      "sha256": "4330326eba4a54ce57e55333285c0c800ef20d9ff546166f99e62537052fb84e",
+      "size": 845086
+    },
     {
       "game": "fhjs",
       "ver": "3.98",
