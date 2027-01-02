@@ -32,11 +32,11 @@ RIVER_Y0, RIVER_Y1 = 292, 388
 RIVER_BX0, RIVER_BX1 = 560, 730
 
 LEGION_CAP = 200
-VER = '4.01'
+VER = '4.02'
 UPDATE_TOPIC = 'fhjs-update-k9m2x7'
 UPDATE_MANIFEST_URL = 'https://ntfy.sh/' + UPDATE_TOPIC + '/json?poll=1&since=all'
 UPDATE_SOURCES = [
-    'https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@4.01/update.json',
+    'https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@4.02/update.json',
     'https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/update.json',
     'https://ghproxy.net/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/update.json',
     'https://gh-proxy.com/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/update.json',
@@ -330,6 +330,7 @@ POLICIES = [
     {'id': 'juntun',   'name': '军屯令', 'desc': '每回合金币 +15、兵源 +8', 'apply': lambda b: b.update(goldTurn=b['goldTurn'] + 15, mpTurn=b['mpTurn'] + 8)},
     {'id': 'jungong',  'name': '军工令', 'desc': '我军火器伤害 +8%，每回合金币 +12', 'apply': lambda b: b.update(rangedDmg=b['rangedDmg'] + 0.08, goldTurn=b['goldTurn'] + 12)},
     {'id': 'qixi',     'name': '奇袭令', 'desc': '我军近战伤害 +8%、移动速度 +6%', 'apply': lambda b: b.update(atk=b['atk'] + 0.08, speed=b['speed'] + 0.06)},
+    {'id': 'kongfang', 'name': '防空令', 'desc': '我军火器射程 +18、所受伤害 -6%', 'apply': lambda b: b.update(rangedRange=b['rangedRange'] + 18, def_=b['def_'] + 0.06)},
 ]
 
 GRID_C = 25
@@ -2664,7 +2665,7 @@ def menu_help():
         '【火箭炮班】征兵新增兵种：140金28兵源、10人炮班，射程500，每隔5秒三连装火箭齐射（橙红粗弹道），三发分别落在目标周围、每发范围杀伤，适合覆盖集群与拆建筑。',
         '【海军·渡海】地图中央是横贯东西的大海，海中有东洲/瀛洲/蓬莱/方丈四座孤岛，褐衣军盘踞蓬莱岛。陆军军团不能渡海；驻扎我方标“港”的海港城可花80金组建独立的水师军团（占用一个军团名额），水师军团只能沿蓝色虚线“海路”航行，不可经陆路上岸；只会与沿海港口打海战，不能攻打内陆/陆地战役，其中可征募“水师炮艇”。',
         '点击任意城池可查看归属/守军/区防，并在侧栏为其修墙（加守军、加固城防）或扩市（加金币）。',
-        '【地图随机事件】每回合会在城池旁刷出带字圆标（商·金/民·兵源/械·免费一队兵/寇·削守军/粮·产量+1/武·整训补员/坊·永久攻击防御/投·补满军团），3回合内点击该城即可触发领取。',
+        '【地图随机事件】每回合会在城池旁刷出带字圆标（商·金/民·兵源/械·免费一队兵/寇·削守军/粮·产量+1/武·整训补员/坊·永久攻击防御/投·补满军团/演·每战击鼓激励+1），3回合内点击该城即可触发领取。',
         '胜利：6 个 AI 阵营的城池全部清零；失败：己方城池清零。',
         '【战场】左键选/框选小队，右键地面移动，右键敌军进攻。',
         'F 一键集火 · B AI托管 · C 冲锋 · G 固守 · X 匍匐 · Q 击鼓 · T 烟幕 · E 主将技 · 空格 暂停 · 1-9 选队',
@@ -2957,6 +2958,7 @@ EVENT_KINDS = {
     'drill': {'name': '演武场', 'glyph': '武', 'color': '#d98a3a'},
     'forge': {'name': '军械工坊', 'glyph': '坊', 'color': '#a05fd0'},
     'airdrop': {'name': '空投补给', 'glyph': '投', 'color': '#4fa3d8'},
+    'rally': {'name': '劳军演出', 'glyph': '演', 'color': '#d8a03a'},
 }
 
 
@@ -2981,7 +2983,7 @@ def map_event_spawn(n=1):
             for v in ADJ[L['city']]:
                 near.add(v)
     near_pool = [cid for cid in pool if cid in near]
-    kinds = ['gold', 'mp', 'arms', 'rebel', 'grain', 'drill', 'forge', 'airdrop', 'gold', 'mp', 'airdrop']
+    kinds = ['gold', 'mp', 'arms', 'rebel', 'grain', 'drill', 'forge', 'airdrop', 'rally', 'gold', 'mp', 'airdrop']
     for _ in range(n):
         if near_pool and random.random() < 0.62:
             cid = random.choice(near_pool)
@@ -3075,6 +3077,13 @@ def trigger_event(ev):
         else:
             G['gold'] += 60
             add_log('【' + c['name'] + '·空投补给】缴获空投补给箱，金 +60。')
+    elif k == 'rally':
+        if G['bonus'].get('drum', 0) < 3:
+            G['bonus']['drum'] = G['bonus'].get('drum', 0) + 1
+            add_log('【' + c['name'] + '·劳军演出】士气大振：每战击鼓激励次数 +1（当前 +%d）。' % G['bonus']['drum'])
+        else:
+            G['gold'] += 70
+            add_log('【' + c['name'] + '·劳军演出】将士士气已满，乡绅犒军折金 +70。')
     refresh_ui()
 
 
@@ -3288,6 +3297,8 @@ def ai_pick_step(fid, start, my_pow=None):
             if not can_hit_p:
                 continue
             strg = gar_people(c) + _pa.get(cid, 0.0)
+            _uu = G.get('up', {}).get(cid, {})
+            strg += _uu.get('bunker', 0) * 16 + _uu.get('wall', 0) * 8 + _uu.get('range', 0) * 8 + _uu.get('armory', 0) * 8 + _uu.get('hospital', 0) * 6
             if _pa:
                 for _v in ADJ[cid]:
                     if _v != cid and G['cities'][_v]['owner'] == 'P':
@@ -3304,6 +3315,8 @@ def ai_pick_step(fid, start, my_pow=None):
                 sc += 45.0
         elif ow == 'N':
             sc = d * 10.0 + (2.0 if diff == 'hard' else 6.0) - (max(0, int(c.get('yield', 3)) - 2) * 0.6 if d > 1 else 0.0)
+            if my_pow and gar_people(c) > my_pow * 0.95:
+                sc += 55.0
         elif ow == fid:
             continue
         elif ow in FACTIONS:
@@ -4994,6 +5007,27 @@ def player_tactics(b):
             continue
         if _ai_heal_step(b, s, 'P'):
             continue
+        if b.get('barrage'):
+            _dg = None
+            for _sh in b['barrage']:
+                if _sh.get('side') != 'P':
+                    _dxb = s['x'] - _sh['x']
+                    _dyb = s['y'] - _sh['y']
+                    _rb = _sh.get('r', 48.0) + 14.0
+                    if _dxb * _dxb + _dyb * _dyb < _rb * _rb:
+                        _dg = _sh
+                        break
+            if _dg is not None:
+                _axb = s['x'] - _dg['x']
+                _ayb = s['y'] - _dg['y']
+                _adb = math.hypot(_axb, _ayb)
+                if _adb < 1e-6:
+                    _axb, _ayb, _adb = (1.0 if s['x'] < BW / 2 else -1.0), 0.0, 1.0
+                s['order'] = {'type': 'move', 'x': clamp(s['x'] + _axb / _adb * 120.0, 40, BW - 40),
+                              'y': clamp(s['y'] + _ayb / _adb * 120.0, 50, BH - 50), 'dodge': True}
+                s['hold'] = False
+                s['prone'] = False
+                continue
         sx = s['x']
         sy = s['y']
         if stance == 'hold':
@@ -5228,6 +5262,10 @@ def stalemate_check(b):
 
 def update_battle(b, dt):
     b['time'] += dt
+    if b.get('started') and not b.get('_airTip'):
+        b['_airTip'] = True
+        if any(bd.get('type') == 'airstrip' and bd.get('side') != 'P' and not bd.get('dead') for bd in b.get('buildings', ())):
+            b['fx'].append({'type': 'text', 'txt': '敌军前线机场：小心空袭，散开队形！', 'x': BW / 2, 'y': 200, 't': 0.0, 'dur': 2.2})
     g = b.get('grid')
     if g is None:
         g = {}
@@ -5313,6 +5351,7 @@ def update_battle(b, dt):
                     es['inspired'] = 6
             b['fx'].append({'type': 'text', 'txt': '敌将督战！', 'x': BW / 2, 'y': 150, 't': 0.0, 'dur': 1.3})
     sq = b['squads']
+    _blds_alive = [bd for bd in b.get('buildings', ()) if not bd.get('dead')]
     for s in sq:
         if s['alive'] <= 0:
             s['gone'] = True
@@ -5440,10 +5479,15 @@ def update_battle(b, dt):
             s['state'] = 'idle'
         if melee_t is None and (not T['ranged']) and s['type'] != 'boat':
             bd_t = None
-            for _bd in b.get('buildings', ()):
-                if _bd.get('dead') or _bd.get('side') == s['side']:
+            _sside = s['side']
+            _sx = s['x']
+            _sy = s['y']
+            for _bd in _blds_alive:
+                if _bd['side'] == _sside:
                     continue
-                if math.hypot(_bd['x'] - s['x'], _bd['y'] - s['y']) < 40.0:
+                _bdx = _bd['x'] - _sx
+                _bdy = _bd['y'] - _sy
+                if _bdx * _bdx + _bdy * _bdy < 1600.0:
                     bd_t = _bd
                     break
             if bd_t is not None:
@@ -7091,15 +7135,19 @@ def render_buildings(b):
                 cv.itemconfigure(bd['ring'], outline='')
         hp = bd['hp'] / bd['maxhp']
         if hp < 0.999:
-            bx, by = bd['x'], bd['y']
-            cv.coords(bd['hpb'], bx - 18, by - 25, bx + 18, by - 21)
-            cv.coords(bd['hpf'], bx - 18, by - 25, bx - 18 + 36 * max(0.0, hp), by - 21)
+            _hpk = (int(hp * 4000.0), bd['x'], bd['y'])
+            if bd.get('_hpk') != _hpk:
+                bd['_hpk'] = _hpk
+                bx, by = bd['x'], bd['y']
+                cv.coords(bd['hpb'], bx - 18, by - 25, bx + 18, by - 21)
+                cv.coords(bd['hpf'], bx - 18, by - 25, bx - 18 + 36 * max(0.0, hp), by - 21)
             if not bd.get('_hpshow'):
                 bd['_hpshow'] = True
                 cv.itemconfigure(bd['hpb'], state='normal')
                 cv.itemconfigure(bd['hpf'], state='normal')
         elif bd.get('_hpshow'):
             bd['_hpshow'] = False
+            bd['_hpk'] = None
             cv.itemconfigure(bd['hpb'], state='hidden')
             cv.itemconfigure(bd['hpf'], state='hidden')
     _flp = BATTLE_MISC.get('flame_items') or []
@@ -7463,6 +7511,7 @@ def render_battle(b):
     b['_airVis'] = _na
     _bpool = BATTLE_MISC.get('bomb_items') or []
     _nbm = 0
+    _bprev = b.get('_bombVis', 0)
     for d in _aruns:
         for bm in d['bombs']:
             if bm[3] or bm[2] - d['t'] > 0.26 or _nbm >= len(_bpool):
@@ -7475,7 +7524,8 @@ def render_battle(b):
             bx = _fx0 + (bm[0] - _fx0) * f
             by = _fy0 + (bm[1] - _fy0) * f
             _coords(it, bx - 4.0, by - 3.0, bx + 4.0, by + 3.0)
-            _icfg(it, state='normal')
+            if _nbm - 1 >= _bprev:
+                _icfg(it, state='normal')
     if len(_bpool) > _nbm and b.get('_bombVis', 0) > _nbm:
         for i in range(_nbm, b.get('_bombVis', 0)):
             _icfg(_bpool[i], state='hidden')
@@ -7488,6 +7538,7 @@ def render_battle(b):
         if tt > mf or tt < 0:
             mi = sh.get('_mi')
             if mi:
+                sh['_mon'] = False
                 for _it in mi:
                     _icfg(_it, state='hidden')
             continue
@@ -7497,8 +7548,10 @@ def render_battle(b):
                          cv.create_line(0, 0, 0, 0, fill='#fff8e6', width=2, capstyle='round'),
                          cv.create_oval(0, 0, 0, 0, fill='#e9f2ff', outline='#ff9a3c', width=2)]
         mi = sh['_mi']
-        for _it in mi:
-            _icfg(_it, state='normal')
+        if not sh.get('_mon'):
+            sh['_mon'] = True
+            for _it in mi:
+                _icfg(_it, state='normal')
         pr = 1.0 - max(0.0, tt) / mf
         pr = pr * pr * (3.0 - 2.0 * pr) * 0.55 + pr * 0.45
         x0 = sh.get('sx', sh['x'] - 160.0)

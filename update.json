@@ -1,19 +1,35 @@
 {
   "game": "fhjs",
-  "ver": "4.01",
-  "date": "2027-01-01",
-  "notes": "修复「前线机场搜不到」：塔防图鉴新增第三页签「战场建筑」，收录前线机场等全部9种大战战场建筑（名称、功能说明、仅在大战攻城/守城由守方布置的标注，支持右上角搜索框按名称/功能/编号筛选，如 前线机场、轰炸、空袭、炮击、治疗、喷火）；在「防御设施」页签直接搜「前线机场」不再只提示没有匹配，而会立即列出命中的战场建筑卡片并提示可切到「战场建筑」页签看全部；战前选卡搜索「前线机场」时明确提示它属于大战战场建筑、不能放入塔防卡组，并可到图鉴→战场建筑查看。",
-  "url": "https://github.com/aohu20/fenghuo-jiangshan/releases/download/v4.01/fenghuo_jiangshan.py",
+  "ver": "4.02",
+  "date": "2027-01-02",
+  "notes": "新增国策「防空令」（火器射程+18、受伤-6%）与随机事件「劳军演出·演」（每战击鼓激励次数+1，最多3次，满了折金+70）；开战若敌方有前线机场，弹出一次空袭预警“敌军前线机场：小心空袭，散开队形！”；战斗托管（B键）新增躲炮逻辑：炮击落点圈内的我方小队自动横向散开躲避（只躲敌方炮弹）；大战地图AI更 smarter：攻打玩家城池会评估城防升级（碉堡/城墙/射程/军械/医院），不再只挑守军少的中立城，而是先补刀虚弱的敌城；渲染脏标记优化：建筑血条/航弹/导弹仅在数值变化时更新 Canvas，稳态每帧 Canvas coords 30→8、itemconfigure 7→0，AI回合同步略快；更新代码同步精简（每帧复用存活建筑列表）。",
+  "url": "https://github.com/aohu20/fenghuo-jiangshan/releases/download/v4.02/fenghuo_jiangshan.py",
   "mirrors": [
-    "https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@4.01/fenghuo_jiangshan.py",
+    "https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@4.02/fenghuo_jiangshan.py",
     "https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@main/fenghuo_jiangshan.py",
     "https://ghproxy.net/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py",
     "https://gh-proxy.com/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py",
     "https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py"
   ],
-  "sha256": "b1ea2577e84e01ad6f6c9efa6da0c3aa0cde222541ef7fcebc16e4416ecff255",
-  "size": 858821,
+  "sha256": "613f31a005ec48095c0e0f4b250eca1e7da5f6638d8367965917b83369bfdc81",
+  "size": 861674,
   "history": [
+    {
+      "game": "fhjs",
+      "ver": "4.01",
+      "date": "2027-01-01",
+      "notes": "修复「前线机场搜不到」：塔防图鉴新增第三页签「战场建筑」，收录前线机场等全部9种大战战场建筑（名称、功能说明、仅在大战攻城/守城由守方布置的标注，支持右上角搜索框按名称/功能/编号筛选，如 前线机场、轰炸、空袭、炮击、治疗、喷火）；在「防御设施」页签直接搜「前线机场」不再只提示没有匹配，而会立即列出命中的战场建筑卡片并提示可切到「战场建筑」页签看全部；战前选卡搜索「前线机场」时明确提示它属于大战战场建筑、不能放入塔防卡组，并可到图鉴→战场建筑查看。",
+      "url": "https://github.com/aohu20/fenghuo-jiangshan/releases/download/v4.01/fenghuo_jiangshan.py",
+      "mirrors": [
+        "https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@4.01/fenghuo_jiangshan.py",
+        "https://cdn.jsdelivr.net/gh/aohu20/fenghuo-jiangshan@main/fenghuo_jiangshan.py",
+        "https://ghproxy.net/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py",
+        "https://gh-proxy.com/https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py",
+        "https://raw.githubusercontent.com/aohu20/fenghuo-jiangshan/main/fenghuo_jiangshan.py"
+      ],
+      "sha256": "b1ea2577e84e01ad6f6c9efa6da0c3aa0cde222541ef7fcebc16e4416ecff255",
+      "size": 858821
+    },
     {
       "game": "fhjs",
       "ver": "4.00",
